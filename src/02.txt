@@ -1,0 +1,150 @@
+#%% md
+# US Hospital Admissions: when the honest answer is "no difference"
+
+**Data:** 55,500 admissions, May 2019 to May 2024 (synthetic, from Kaggle)
+**Reader:** hospital finance and operations, who want to know which conditions and insurers cost more
+
+### What I found
+
+1. **Nothing in the bill depends on anything.** I tested {{n_tests}} group differences and none came out below p = 0.05, even before correcting for multiple testing. The best explanatory variable accounts for {{eta_max:.3f}}% of the variation in billing.
+2. **The duplicate problem is ten times bigger than it looks.** Exact matching finds {{dup_exact:,.0f}} repeated rows. Another {{dup_near:,.0f}} match on every field except age, which overstates billing by ${{dup_bill:.0f}} million if they are left in. They also create a false finding: with them included, bills appear to differ by condition (p = {{p_dirty:.3f}}). Without them they do not (p = {{p_clean:.2f}}).
+3. **The volume figures are usable for planning practice.** After cleaning there are {{n_clean:,.0f}} admissions, an average stay of {{los:.1f}} days and about {{beds:.0f}} occupied beds on a typical day.
+
+### What I would do
+
+Refuse to set prices or negotiate with insurers from this table. Fix duplicate capture at source, then ask for diagnosis codes, cost and readmission flags, which are the fields that could explain a bill.
+
+*The dataset is randomly generated. I treat it as a test of analytical discipline: can the analysis say no?*
+#%% py
+SETUP
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+#%% py
+raw = pd.read_csv(src("02_US_Healthcare/data/healthcare_dataset.csv"), parse_dates=["Date of Admission", "Discharge Date"])
+audit(raw)
+#%% md
+No nulls and no stray spaces, but there are exact duplicates and random name casing. Exact duplicates make me suspicious of *near* duplicates, so I look for the same patient, doctor, dates and bill with one field changed.
+#%% py
+d = raw.copy()
+d["Name"] = d.Name.str.title()
+exact = d.duplicated().sum()
+d = d.drop_duplicates()
+key = [c for c in d.columns if c != "Age"]
+near = d.duplicated(key)
+pairs = d[d.duplicated(key, keep=False)].sort_values(key)
+gap = pairs.groupby(key).Age.agg(lambda s: s.max() - s.min())
+M.update(dup_exact=int(exact), dup_near=int(near.sum()), dup_bill=d.loc[near, "Billing Amount"].sum() / 1e6)
+print(f"Exact duplicates: {exact:,} | same record except age: {near.sum():,} | age gap between copies: up to {gap.max()} years")
+pairs[["Name", "Age", "Doctor", "Date of Admission", "Billing Amount", "Room Number"]].head(4)
+#%% md
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** Do bills, length of stay or test results differ by condition, insurer, admission type or patient group by enough to act on?
+
+| Decision | Reason |
+|---|---|
+| Keep the first copy of each near duplicate | Same patient, doctor, room, dates and bill to the cent cannot be two admissions |
+| Flag negative bills and leave them out of averages | They behave like refunds |
+| Drop doctor and hospital from grouping | Around 40,000 distinct values each |
+#%% py
+d = d[~near].copy()
+d["LOS"] = (d["Discharge Date"] - d["Date of Admission"]).dt.days
+d["Age group"] = pd.cut(d.Age, [0, 17, 30, 45, 60, 75, 120], labels=["<18", "18-30", "31-45", "46-60", "61-75", "75+"])
+d["Refund"] = d["Billing Amount"] < 0
+d["Month"] = d["Date of Admission"].dt.to_period("M")
+assert (d.LOS >= 0).all()
+b = d[~d.Refund]
+d.to_csv("healthcare_clean.csv", index=False)
+full = d[d["Date of Admission"].between("2020-01-01", "2023-12-31")]
+M.update(n_clean=len(d), los=d.LOS.mean(), refunds=int(d.Refund.sum()), bill=b["Billing Amount"].sum() / 1e9, avg_bill=b["Billing Amount"].mean(),
+         beds=full.LOS.sum() / 1461)
+print(len(d), "admissions |", d.Refund.sum(), "refund rows")
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### The shape of the data gives it away
+
+Real bills are skewed, with a few very expensive stays. Real admissions skew old. These are flat.
+#%% py
+fig, ax = plt.subplots(1, 3, figsize=(12, 3.4))
+for x, (s, t) in zip(ax, ((b["Billing Amount"] / 1e3, "Bill ($ thousand)"), (d.Age, "Age"), (d.LOS, "Length of stay (days)"))):
+    x.hist(s, bins=30, color=BLUE, edgecolor="white", lw=.4); x.set_xlabel(t); x.grid(axis="x", visible=False)
+ax[0].set_title("Flat histograms mean generated data"); plt.tight_layout(); plt.show()
+print("Skew of billing:", round(b["Billing Amount"].skew(), 3))
+#%% md
+### Average bill by every group, on an honest axis
+#%% py fig=bills
+groups = ["Medical Condition", "Insurance Provider", "Admission Type", "Medication", "Gender", "Blood Type", "Test Results", "Age group"]
+rows = []
+for g in groups:
+    for k, s in b.groupby(g, observed=True)["Billing Amount"]:
+        rows.append((g, str(k), s.mean(), 1.96 * s.sem(), len(s)))
+t = pd.DataFrame(rows, columns=["group", "level", "mean", "ci", "n"])
+fig, ax = plt.subplots(figsize=(9, 4.8))
+for i, g in enumerate(groups[::-1]):
+    q = t[t.group == g]
+    ax.errorbar(q["mean"] / 1e3, i + np.linspace(-.25, .25, len(q)), xerr=q.ci / 1e3, fmt="o", color=BLUE, ecolor=GREY, ms=4.5, lw=1.2)
+ax.axvline(M["avg_bill"] / 1e3, color=INK, lw=1)
+ax.set(yticks=range(len(groups)), yticklabels=groups[::-1], xlim=(0, 40), xlabel="Average bill, $ thousand, with 95% interval (each dot is one category)", title="No patient group, insurer or treatment changes the average bill")
+plt.show()
+print("Widest gap that is not a small sample:", t[t.n > 1000].groupby("group")["mean"].agg(lambda s: f"{(s.max() / s.min() - 1) * 100:.1f}%").to_dict())
+#%% md
+### Test everything, then correct for having tested everything
+
+With {{n_clean:,.0f}} rows a trivial gap can be "significant", and with many tests something will be by luck. I report the share of variance explained and apply the Holm correction.
+#%% py
+from statsmodels.stats.multitest import multipletests
+res = []
+for y, frame in (("Billing Amount", b), ("LOS", d)):
+    for g in groups:
+        s = [x[y].values for _, x in frame.groupby(g, observed=True)]
+        F, p = stats.f_oneway(*s); k, n = len(s), sum(map(len, s))
+        res.append((f"{y} by {g}", "ANOVA", p, F * (k - 1) / (F * (k - 1) + n - k) * 100))
+for g in [x for x in groups if x != "Test Results"]:
+    c = pd.crosstab(d[g], d["Test Results"]); chi, p, *_ = stats.chi2_contingency(c)
+    res.append((f"Test result by {g}", "Chi-square", p, chi / c.values.sum() / (min(c.shape) - 1) * 100))
+res = pd.DataFrame(res, columns=["question", "test", "p", "variance explained %"])
+res["Holm p"] = multipletests(res.p, method="holm")[1]
+M.update(n_tests=len(res), n_raw=int((res.p < .05).sum()), n_holm=int((res["Holm p"] < .05).sum()),
+         eta_max=res[res.question.str.startswith("Billing")]["variance explained %"].max())
+dirty = raw.drop_duplicates(); dirty = dirty[dirty["Billing Amount"] >= 0]
+M["p_dirty"] = stats.f_oneway(*[g["Billing Amount"] for _, g in dirty.groupby("Medical Condition")]).pvalue
+M["p_clean"] = stats.f_oneway(*[g["Billing Amount"] for _, g in b.groupby("Medical Condition")]).pvalue
+print(f"Bill by condition: p = {M['p_dirty']:.3f} with near duplicates left in, p = {M['p_clean']:.3f} after removing them")
+assert M["n_raw"] == 0
+res.sort_values("p").round(4).head(8)
+#%% md
+### Can a model find what the averages miss?
+
+Averages can hide interactions. A gradient boosting model with every usable field is a fair last chance for the data.
+#%% py
+from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.model_selection import cross_val_score
+X = b[["Age", "Gender", "Blood Type", "Medical Condition", "Insurance Provider", "Admission Type", "Medication", "Test Results", "LOS"]].copy()
+for c in X.columns[1:8]: X[c] = X[c].astype("category").cat.codes
+r2 = cross_val_score(HistGradientBoostingRegressor(random_state=0, max_iter=80), X, b["Billing Amount"], cv=5, scoring="r2")
+M["r2"] = r2.mean()
+print("Cross-validated R²:", r2.round(4), "-> no better than guessing the mean")
+#%% md
+### Volume over time
+#%% py fig=volume
+mo = d.groupby("Month").size().iloc[1:-1]
+fig, ax = plt.subplots(figsize=(9, 3.6))
+ax.plot(mo.index.to_timestamp(), mo, color=BLUE, lw=2); ax.set(ylim=(0, None), title="Admissions are flat, so capacity can be planned on the average", ylabel="Admissions per month"); plt.show()
+print(f"Monthly mean {mo.mean():.0f}, standard deviation {mo.std():.0f}. Pure chance would give about {np.sqrt(mo.mean()):.0f}, and the rest is mostly month length.")
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+pd.Series({"Admissions": f"{len(d):,}", "Total billed": f"${M['bill']:.2f} bn", "Average bill": f"${M['avg_bill']:,.0f}", "Average stay (days)": round(M["los"], 1),
+           "Average occupied beds": round(M["beds"]), "Refund rows": M["refunds"], "Duplicate rows removed": M["dup_exact"] + M["dup_near"]}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Do not act on differences by condition or insurer.** There are none, and a boosted model cannot find any either (R² = {{r2:.3f}}).
+2. **Match duplicates on the business key, not the whole row.** One changed field hid {{dup_near:,.0f}} copies.
+3. **Plan beds on the average** of about {{beds:.0f}} occupied, with a normal safety margin.
+4. **Collect the right fields next:** diagnosis and procedure codes, cost, payer-paid amount, readmission flag.
+
+**Limits.** The records are synthetic, so none of this describes real American hospitals. The method carries over to real data, the numbers do not.

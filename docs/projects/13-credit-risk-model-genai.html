@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Credit Risk | Satyaki Das</title>
+<meta name="description" content="A default model with a cost-based cut-off, and tested letters to applicants.">
+<link rel="canonical" href="https://edusatyaki.github.io/data-analytics-portfolio/projects/13-credit-risk-model-genai.html">
+<meta property="og:title" content="Credit Risk | Satyaki Das"><meta property="og:description" content="A default model with a cost-based cut-off, and tested letters to applicants.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://edusatyaki.github.io/data-analytics-portfolio/projects/13-credit-risk-model-genai.html"><meta property="og:image" content="https://edusatyaki.github.io/data-analytics-portfolio/img/13-cliff.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B0C0E'/%3E%3Cpath d='M8 24v-7M16 24V8M24 24V13' stroke='%235FA8FF' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400..700&display=swap">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap"><a class="name" href="../index.html">Satyaki Das</a>
+<nav aria-label="Main"><a href="../index.html#projects">Projects</a><a href="../index.html#method">Method</a><a href="../index.html#about">About</a></nav></div></header>
+<main id="main">
+<div class="phead"><div class="wrap"><a class="back" href="../index.html#projects">&larr; All projects</a><h1>Credit Risk</h1><p class="lede">A model that decides, and a writer that is not allowed to</p></div></div>
+<div class="wrap case"><div class="main"><h2>What I found</h2><ol><li><strong>Boosting predicts default well: AUC 0.946, or 0.898 without the lender's own grade and rate.</strong> I recommend the second model, because grade and rate already contain a human's opinion of the applicant.</li><li><strong>Affordability has a cliff.</strong> Default is 22% when the loan is 20% to 30% of income and 69% when it is 30% to 40%.</li><li><strong>The usual 0.50 cut-off is wrong for lending.</strong> If a missed default costs five times a rejected good customer, the best cut-off is 0.15, and expected cost falls 31%.</li><li><strong>There is a fairness gap to close.</strong> Age is not in the model, yet good borrowers of different age groups are wrongly declined at rates 3.8 points apart.</li><li><strong>Generated letters need tests, like code.</strong> Every letter is checked against the model's own reasons, its numbers and a list of banned topics. The template writer passed 200 of 200, and the checks caught all 200 letters I corrupted on purpose.</li></ol>
+<h2>What I would do</h2><p class="do">Use the model without grade and rate for a three-way decision (approve, review, decline), and let a language model improve wording only behind these checks.</p><h2>The evidence</h2>
+<figure><img src="../img/13-cliff.png" width="691" height="363" alt="Default jumps once the loan passes 30% of income" loading=lazy></figure>
+<figure><img src="../img/13-calibration.png" width="444" height="405" alt="Predicted risk matches what happened" loading=lazy></figure>
+<figure><img src="../img/13-cost.png" width="660" height="363" alt="The right cut-off depends on what a mistake costs" loading=lazy></figure>
+</div>
+<aside aria-label="Project details"><dl><dt>Written for</dt><dd>A credit risk team that wants automated first decisions and clear letters to applicants</dd><dt>Data</dt><dd>32,581 loans, 12 fields (Kaggle, <code>credit_risk_dataset.csv</code>)</dd><dt>Tools</dt><dd>Python, scikit-learn, LLM checks</dd></dl>
+<a class="btn p" href="https://github.com/edusatyaki/data-analytics-portfolio/blob/main/notebooks/13-credit-risk-model-genai.ipynb">Read the notebook</a><a class="btn s" href="https://github.com/edusatyaki/DataAnalyticsProjrectIdeas">Get the data</a></aside></div>
+<div class="wrap"><nav class="next" aria-label="More projects"><a href="12-superstore-discount-profit.html">&larr; Superstore profit</a><a href="01-india-air-quality.html">India air quality &rarr;</a></nav></div>
+</main>
+<footer><div class="wrap"><h2>See the work, or say hello</h2>
+<div class="btns"><a class="btn p" href="https://www.linkedin.com/in/satyaki-das-25593714a">LinkedIn</a><a class="btn s" href="https://github.com/edusatyaki/data-analytics-portfolio">GitHub</a><a class="btn s" href="https://www.kaggle.com/satyakidas07">Kaggle</a></div>
+<p class="note">Satyaki Das, Kolkata. Every figure on this site is computed in the linked notebooks. Data sources and licences are listed on each project.</p></div></footer>
+</body>
+</html>

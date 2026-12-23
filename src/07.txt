@@ -1,0 +1,167 @@
+#%% md
+# Olist Growth and Retention in SQL: a business that refills a leaking bucket
+
+**Data:** Olist Brazilian marketplace, 9 tables, 99,441 orders, September 2016 to October 2018 (CC BY-NC-SA 4.0)
+**Tool:** SQL on DuckDB, inside Python
+**Reader:** a leadership team that sees revenue doubling and wants to know if it lasts
+
+### What I found
+
+1. **Revenue for January to August grew {{yoy:.1f}} times from 2017 to 2018, and nearly all of it came from new customers.** Returning customers bring {{ret_share:.1f}}% of revenue.
+2. **Only {{repeat:.1f}}% of customers ever order again.** No monthly cohort keeps even {{best_m1:.1f}}% of its customers active in the following month.
+3. **Growth had already stopped by mid 2018.** Average monthly revenue in May to August 2018 was {{late18:+.0f}}% against January to April.
+4. **Supply is concentrated.** The top 10% of sellers earn {{s10:.0f}}% of revenue.
+
+### What I would do
+
+Treat a second order within 90 days as the company's main metric. Raising the repeat rate by two points would be worth about R${{plus2:.0f}}k at current basket sizes, which is modest, so the test should stay cheap.
+#%% py
+SETUP
+#%% py
+try:
+    import duckdb
+except ImportError:
+    %pip install -q duckdb
+    import duckdb
+con = duckdb.connect()
+
+def sql(q):
+    return con.execute(q).df()
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+#%% py
+P = "07_Ecommerce_Business_SQL/data/"
+files = {"orders": "olist_orders_dataset", "items": "olist_order_items_dataset", "payments": "olist_order_payments_dataset", "reviews": "olist_order_reviews_dataset",
+         "customers": "olist_customers_dataset", "products": "olist_products_dataset", "sellers": "olist_sellers_dataset", "translation": "product_category_name_translation"}
+for t, f in files.items():
+    frame = pd.read_csv(src(P + f + ".csv")); con.register("tmp", frame); con.execute(f"CREATE TABLE {t} AS SELECT * FROM tmp"); con.unregister("tmp")
+    print(f"{t:12s} {len(frame):>8,} rows  {frame.shape[1]} columns  {frame.duplicated().sum()} duplicates  {frame.isna().sum().sum():>7,} nulls")
+audit(sql("SELECT * FROM orders"))
+#%% md
+### The trap in this schema
+
+`customer_id` is created new for every order. Counting repeat customers with it gives zero, always. The person is `customer_unique_id`.
+#%% py
+sql("""SELECT COUNT(*) AS orders, COUNT(DISTINCT customer_id) AS customer_ids, COUNT(DISTINCT customer_unique_id) AS real_people FROM orders JOIN customers USING (customer_id)""")
+#%% md
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** Where does growth come from, do customers stay, and how exposed is revenue to a few sellers?
+
+One order can have several items and several payments. Joining both at once multiplies rows, so each child table is rolled up to order level inside its own CTE.
+#%% py
+con.execute("""
+CREATE VIEW order_summary AS
+WITH i AS (SELECT order_id, SUM(price) AS revenue, SUM(freight_value) AS freight, COUNT(*) AS items FROM items GROUP BY 1),
+     p AS (SELECT order_id, SUM(payment_value) AS paid, MAX(payment_installments) AS installments, ARG_MAX(payment_type, payment_value) AS main_payment FROM payments GROUP BY 1),
+     r AS (SELECT order_id, ARG_MAX(review_score, review_answer_timestamp) AS review FROM reviews GROUP BY 1)
+SELECT o.order_id, c.customer_unique_id AS person, c.customer_state AS state, o.order_status AS status,
+       CAST(o.order_purchase_timestamp AS TIMESTAMP) AS ts, date_trunc('month', CAST(o.order_purchase_timestamp AS TIMESTAMP)) AS month,
+       i.revenue, i.freight, i.items, p.paid, p.installments, p.main_payment, r.review,
+       ROW_NUMBER() OVER (PARTITION BY c.customer_unique_id ORDER BY o.order_purchase_timestamp, o.order_id) AS order_no
+FROM orders o JOIN customers c USING (customer_id) LEFT JOIN i USING (order_id) LEFT JOIN p USING (order_id) LEFT JOIN r USING (order_id)
+""")
+tests = {
+ "one row per order": ("SELECT COUNT(*) - COUNT(DISTINCT order_id) FROM order_summary", 0),
+ "no order lost": ("SELECT COUNT(*) FROM order_summary", 99441),
+ "revenue matches raw items": ("SELECT CAST(ROUND((SELECT SUM(revenue) FROM order_summary) - (SELECT SUM(price) FROM items)) AS INT)", 0),
+ "items without an order": ("SELECT COUNT(*) FROM items LEFT JOIN orders USING (order_id) WHERE order_status IS NULL", 0),
+ "orders without items": ("SELECT COUNT(*) FROM order_summary WHERE revenue IS NULL", 775),
+}
+out = pd.DataFrame([(k, sql(q).iloc[0, 0], e) for k, (q, e) in tests.items()], columns=["test", "result", "expected"])
+assert (out.result == out.expected).all(); out
+#%% py
+print("Orders where payment differs from price + freight by more than R$1:", sql("SELECT COUNT(*) FROM order_summary WHERE abs(paid - revenue - freight) > 1").iloc[0, 0])
+sql("SELECT * FROM order_summary").to_csv("order_summary.csv", index=False)
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### New money or returning money?
+#%% py fig=growth
+m = sql("""
+SELECT month, SUM(revenue) FILTER (order_no = 1) / 1e3 AS new_k, COALESCE(SUM(revenue) FILTER (order_no > 1), 0) / 1e3 AS returning_k,
+       COUNT(*) AS orders, SUM(revenue) / 1e3 AS revenue_k, SUM(revenue) / COUNT(revenue) AS aov,
+       ROUND(100 * (SUM(revenue) / LAG(SUM(revenue)) OVER (ORDER BY month) - 1), 1) AS mom_pct
+FROM order_summary WHERE month BETWEEN '2017-01-01' AND '2018-08-01' GROUP BY 1 ORDER BY 1""")
+e = m.set_index("month"); a17, a18 = e.loc["2017-01":"2017-08"], e.loc["2018-01":"2018-08"]
+o17, o18, v17, v18 = a17.orders.sum(), a18.orders.sum(), a17.revenue_k.sum() / a17.orders.sum(), a18.revenue_k.sum() / a18.orders.sum()
+M.update(yoy=a18.revenue_k.sum() / a17.revenue_k.sum(), ret_share=m.returning_k.sum() / m.revenue_k.sum() * 100, new_share_growth=(a18.new_k.sum() - a17.new_k.sum()) / (a18.revenue_k.sum() - a17.revenue_k.sum()) * 100,
+         late18=(e.loc["2018-05":"2018-08"].revenue_k.mean() / e.loc["2018-01":"2018-04"].revenue_k.mean() - 1) * 100, order_x=o18 / o17, aov_x=v18 / v17)
+fig, ax = plt.subplots(figsize=(10, 4.2)); x = [f"{d:%b}\n{d:%Y}" if d.month in (1, 7) else f"{d:%b}" for d in m.month]
+k = np.arange(len(m)); ax.bar(k, m.new_k, color=GREY, label="First order"); ax.bar(k, m.returning_k, bottom=m.new_k, color=BLUE, label="Returning customers"); ax.set_xticks(k, x)
+ax.legend(frameon=False, loc="upper left"); ax.grid(axis="x", visible=False); ax.set(title="Growth came from first orders, then levelled off", ylabel="Revenue (R$ thousand)"); plt.show()
+print(f"Jan-Aug growth {M['yoy']:.2f}x = orders {M['order_x']:.2f}x times revenue per order {M['aov_x']:.2f}x")
+print(f"First orders explain {M['new_share_growth']:.0f}% of the added revenue")
+#%% md
+### Cohort retention
+#%% py fig=cohorts
+c = sql("""
+WITH f AS (SELECT person, MIN(month) AS cohort FROM order_summary GROUP BY 1),
+     a AS (SELECT DISTINCT f.cohort, o.person, date_diff('month', f.cohort, o.month) AS k FROM order_summary o JOIN f USING (person))
+SELECT cohort, k, COUNT(*) AS people, 100.0 * COUNT(*) / FIRST_VALUE(COUNT(*)) OVER (PARTITION BY cohort ORDER BY k) AS pct
+FROM a WHERE cohort BETWEEN '2017-01-01' AND '2018-07-01' AND k <= 12 AND cohort + INTERVAL 1 MONTH * k <= DATE '2018-08-01' GROUP BY 1, 2 ORDER BY 1, 2""")
+h = c[c.k > 0].pivot(index="cohort", columns="k", values="pct"); h.index = [f"{d:%b %Y}" for d in h.index]; M["best_m1"] = np.ceil(h[1].max() * 10) / 10
+fig, ax = plt.subplots(figsize=(9.5, 6)); sns.heatmap(h, cmap="Blues", annot=True, fmt=".1f", vmin=0, vmax=5, cbar=False, linewidths=.5, ax=ax, annot_kws={"size": 8})
+ax.set(title="Share of each cohort that orders again, by month since first order (%)", xlabel="Months since first order", ylabel=""); plt.show()
+#%% py
+rp = sql("""
+WITH p AS (SELECT person, COUNT(*) AS n, MIN(ts) AS first_ts FROM order_summary GROUP BY 1),
+     s AS (SELECT person, MIN(ts) AS second_ts FROM order_summary WHERE order_no = 2 GROUP BY 1)
+SELECT 100.0 * AVG(CASE WHEN n > 1 THEN 1 ELSE 0 END) AS repeat_pct, MEDIAN(date_diff('day', first_ts, second_ts)) AS median_gap_days,
+       100.0 * COUNT(*) FILTER (date_diff('day', first_ts, second_ts) <= 90) / COUNT(second_ts) AS second_order_within_90_days_pct, COUNT(*) AS people
+FROM p LEFT JOIN s USING (person)""").iloc[0]
+aov2 = sql("SELECT AVG(revenue) FROM order_summary WHERE order_no = 2").iloc[0, 0]
+M.update(repeat=rp.repeat_pct, gap=rp.median_gap_days, within90=rp.second_order_within_90_days_pct, plus2=.02 * rp.people * aov2 / 1e3)
+rp.round(1).to_frame("value")
+#%% md
+### Does anything predict a second order?
+
+If retention could be bought with better delivery or lower prices, customers with a good first experience should come back more often. I check first orders that had at least 180 days to be followed up.
+#%% py fig=drivers
+z = sql("""
+WITH n AS (SELECT person, MAX(order_no) > 1 AS again FROM order_summary GROUP BY 1)
+SELECT o.*, n.again, date_diff('day', CAST(x.order_estimated_delivery_date AS TIMESTAMP), CAST(x.order_delivered_customer_date AS TIMESTAMP)) > 0 AS late
+FROM order_summary o JOIN n USING (person) JOIN orders x USING (order_id)
+WHERE order_no = 1 AND status = 'delivered' AND ts < TIMESTAMP '2018-03-01'""")
+z["late"] = z.late.fillna(False).astype(bool); z["review"] = z.review.astype("float64")
+z["Review"] = np.where(z.review >= 4, "4-5 stars", np.where(z.review <= 2, "1-2 stars", "3 stars / none")); z["Delivery"] = np.where(z.late, "Late", "On time")
+z["Basket"] = pd.qcut(z.revenue, 4, labels=["Lowest price quarter", "2nd", "3rd", "Highest price quarter"]).astype(str); z["Payment"] = z.main_payment
+rows = []
+for f in ("Review", "Delivery", "Basket", "Payment"):
+    ct = pd.crosstab(z[f], z.again); ct = ct[ct.sum(axis=1) > 500]; chi, p, *_ = stats.chi2_contingency(ct)
+    record(f"Repeat rate does not depend on {f.lower()}", "Chi-square", p, f"V = {np.sqrt(chi / ct.values.sum()):.3f}", "Tiny effect" if p < .05 else "No evidence")
+    for l, r in ct.iterrows(): rows.append((f, l, r[True] / r.sum() * 100, 196 * np.sqrt(r[True] * r[False] / r.sum() ** 3)))
+t = pd.DataFrame(rows, columns=["f", "l", "v", "e"])
+M["rep_good"], M["rep_bad"] = t[t.l == "4-5 stars"].v.iloc[0], t[t.l == "1-2 stars"].v.iloc[0]
+fig, ax = plt.subplots(figsize=(9, 4.8)); yk = np.arange(len(t))[::-1]; ax.errorbar(t.v, yk, xerr=t.e, fmt="o", color=BLUE, ecolor=GREY); ax.set_yticks(yk, t.f + ": " + t.l)
+ax.axvline(z.again.mean() * 100, color=INK, lw=1); ax.set(xlim=(0, 8), xlabel="Customers who ordered again (%), with 95% interval", title="Even a perfect first order rarely leads to a second"); plt.show()
+pd.DataFrame(TESTS)
+#%% md
+That is the uncomfortable result. Happy customers do not return much more than unhappy ones, so fixing service alone will not fix retention. The marketplace seems to be used for one-off needs.
+
+### How dependent is revenue on a few sellers?
+#%% py
+s = sql("""
+WITH t AS (SELECT seller_id, SUM(price) AS rev FROM items GROUP BY 1), r AS (SELECT *, NTILE(10) OVER (ORDER BY rev DESC) AS decile FROM t)
+SELECT decile, COUNT(*) AS sellers, ROUND(SUM(rev) / 1e3) AS revenue_k, ROUND(100 * SUM(rev) / SUM(SUM(rev)) OVER (), 1) AS share_pct FROM r GROUP BY 1 ORDER BY 1""")
+M["s10"] = s.share_pct[0]
+risk = sql("""
+SELECT i.seller_id, COUNT(DISTINCT i.order_id) AS orders, ROUND(SUM(i.price) / 1e3, 1) AS revenue_k, ROUND(AVG(o.review), 2) AS avg_review
+FROM items i JOIN order_summary o USING (order_id) GROUP BY 1 HAVING COUNT(DISTINCT i.order_id) > 50 AND AVG(o.review) < 3.5 ORDER BY revenue_k DESC""")
+M["risk_n"] = len(risk); print(len(risk), "sellers have more than 50 orders and an average review under 3.5"); s.head(4)
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+pd.Series({"Revenue Jan 2017 - Aug 2018 (R$ M)": round(m.revenue_k.sum() / 1e3, 2), "Repeat customers %": round(M["repeat"], 1), "Revenue from returning customers %": round(M["ret_share"], 1),
+           "Median days to second order": M["gap"], "Top 10% of sellers, share %": M["s10"], "Sellers on the quality watch list": M["risk_n"]}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Make second order within 90 days the headline metric.** {{within90:.0f}}% of customers who ever return do so in that window.
+2. **Test reasons to return, not only better service.** Customers who gave 4 or 5 stars come back {{rep_good:.1f}}% of the time and those who gave 1 or 2 stars {{rep_bad:.1f}}%.
+3. **Budget for acquisition honestly.** With this repeat rate a customer has to pay back on the first order.
+4. **Protect supply.** Give account managers to the top decile and coach the {{risk_n}} sellers on the watch list.
+
+**Limits.** Customers who joined late in the data have had less time to return, so the true repeat rate is a little higher. There is no marketing cost here, so I cannot compute payback.

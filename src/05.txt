@@ -1,0 +1,128 @@
+#%% md
+# Olist Deliveries: what a late parcel does to a review
+
+**Data:** Olist Brazilian marketplace, 99,441 orders, 2016 to 2018 (CC BY-NC-SA 4.0)
+**Reader:** the head of operations, who has budget to fix one thing
+
+### What I found
+
+1. **Late delivery is the strongest driver of bad reviews I can measure.** {{low_late:.0f}}% of late orders get one or two stars, against {{low_ok:.0f}}% of the rest.
+2. **It holds after controls.** With price, freight, basket size, category, state and season held constant, a late order has {{or_late:.0f}} times the odds of a bad review.
+3. **Damage grows by the day.** The low-review rate is {{d1:.0f}}% when an order is one to three days late and {{d8:.0f}}% when it is more than a week late.
+4. **The carrier leg is where lateness is made.** It adds {{carrier_x:.1f}} extra days on late orders, against {{seller_x:.1f}} from sellers handing over slowly.
+
+### What I would do
+
+Fix the carrier leg on the worst routes, starting with parcels heading for Rio de Janeiro, and message customers before the promised date slips. Making every order punctual could remove at most {{excess_share:.0f}}% of all bad reviews, so product quality needs its own plan.
+#%% py
+SETUP
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+#%% py
+P = "07_Ecommerce_Business_SQL/data/"
+ts = ["order_purchase_timestamp", "order_approved_at", "order_delivered_carrier_date", "order_delivered_customer_date", "order_estimated_delivery_date"]
+o = pd.read_csv(src(P + "olist_orders_dataset.csv"), parse_dates=ts)
+it, rv, cu, pr, tr, se = (pd.read_csv(src(P + n)) for n in ("olist_order_items_dataset.csv", "olist_order_reviews_dataset.csv", "olist_customers_dataset.csv",
+                          "olist_products_dataset.csv", "product_category_name_translation.csv", "olist_sellers_dataset.csv"))
+audit(o)
+#%% py
+print("Orders with more than one review:", rv.order_id.duplicated().sum(), "| orders with more than one item:", (it.order_id.value_counts() > 1).sum())
+o.order_status.value_counts().to_frame().T
+#%% md
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** How much does lateness hurt satisfaction, at what point, and which leg of the journey causes it?
+
+Items and reviews both repeat per order. Joining them directly would count some orders several times, so I roll each table up to one row per order first.
+#%% py
+rv["review_answer_timestamp"] = pd.to_datetime(rv.review_answer_timestamp)
+r1 = rv.sort_values("review_answer_timestamp").drop_duplicates("order_id", keep="last")[["order_id", "review_score"]]
+it = it.merge(pr[["product_id", "product_category_name"]], on="product_id", how="left").merge(tr, on="product_category_name", how="left").merge(se[["seller_id", "seller_state"]], on="seller_id", how="left")
+it["cat"] = it.product_category_name_english.fillna("unknown")
+i1 = it.sort_values("price", ascending=False).groupby("order_id").agg(price=("price", "sum"), freight=("freight_value", "sum"), items=("order_item_id", "size"), sellers=("seller_id", "nunique"),
+                                      cat=("cat", "first"), seller_state=("seller_state", "first"), seller_id=("seller_id", "first"))
+d = o[o.order_status == "delivered"].dropna(subset=ts[2:4]).merge(cu, on="customer_id").merge(i1, on="order_id").merge(r1, on="order_id")
+day = pd.Timedelta(days=1)
+d["days"] = (d[ts[3]] - d[ts[0]]) / day
+d["days_late"] = (d[ts[3]].dt.normalize() - d[ts[4]].dt.normalize()) / day
+d["late"] = d.days_late > 0
+d["low"] = d.review_score <= 2
+d["seller_leg"], d["carrier_leg"] = (d[ts[2]] - d[ts[0]]) / day, (d[ts[3]] - d[ts[2]]) / day
+bad = (d.seller_leg < 0) | (d.carrier_leg < 0)
+print(f"{len(d):,} delivered and reviewed orders | {bad.sum()} rows with timestamps out of order, left out of the leg analysis | duplicates {d.order_id.duplicated().sum()}")
+d.drop(columns=["customer_id"]).to_csv("orders_delivery_clean.csv", index=False)
+M.update(n=len(d), late_pct=d.late.mean() * 100, low_late=d[d.late].low.mean() * 100, low_ok=d[~d.late].low.mean() * 100, days_med=d.days.median(), s_late=d[d.late].review_score.mean(), s_ok=d[~d.late].review_score.mean())
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### How late is too late?
+#%% py fig=dose
+b = pd.cut(d.days_late, [-999, -15, -8, -1, 0, 3, 7, 14, 999], labels=["15+ early", "8-14 early", "1-7 early", "on the day", "1-3 late", "4-7 late", "8-14 late", "15+ late"])
+g = d.groupby(b, observed=True).low.agg(["mean", "size", "sem"])
+M["d1"] = g.loc["1-3 late", "mean"] * 100; M["d8"] = d[d.days_late > 7].low.mean() * 100
+fig, ax = plt.subplots(figsize=(9.5, 4.4))
+ax.bar(g.index.astype(str), g["mean"] * 100, color=[GREY] * 4 + [BLUE] * 4, yerr=g["sem"] * 196, ecolor=INK, error_kw={"lw": 1})
+for i, (m, n) in enumerate(zip(g["mean"], g["size"])): ax.text(i, m * 100 + 3, f"{m:.0%}", ha="center", fontweight="bold", fontsize=10)
+ax.set_xticks(range(len(g)), [f"{k}\nn={n:,}" for k, n in zip(g.index, g["size"])], fontsize=8.5)
+ax.set(title="Being early barely helps. Being late gets punished quickly", ylabel="Orders with 1 or 2 stars (%)", ylim=(0, 100)); ax.grid(axis="x", visible=False); plt.show()
+#%% md
+### Is it the lateness, or something that travels with it?
+
+Remote states get slower delivery and pay more freight. A logistic regression holds those constant.
+#%% py
+import statsmodels.formula.api as smf
+q = d.assign(lprice=np.log1p(d.price), lfreight=np.log1p(d.freight), late=d.late.astype(int), low=d.low.astype(int), multi=(d.sellers > 1).astype(int), ym=d[ts[0]].dt.to_period("Q").astype(str))
+q["catg"] = q["cat"].where(q["cat"].isin(q["cat"].value_counts().head(15).index), "other"); q = q[q.groupby("ym").low.transform("size") > 500]
+q["st"] = q.customer_state.where(q.groupby("customer_state").low.transform("size") > 500, "other")
+m0 = smf.logit("low ~ late", q).fit(disp=0)
+m1 = smf.logit("low ~ late + lprice + lfreight + items + multi + C(catg) + C(st) + C(ym)", q).fit(disp=0, maxiter=200)
+ci = np.exp(m1.conf_int().loc["late"]); M.update(or_late=np.exp(m1.params["late"]), or_lo=ci[0], or_hi=ci[1], or_raw=np.exp(m0.params["late"]), or_multi=np.exp(m1.params["multi"]))
+record("Lateness does not change the odds of a bad review", "Logistic regression with controls", m1.pvalues["late"], f"odds ratio {M['or_late']:.1f} (95% CI {ci[0]:.1f} to {ci[1]:.1f})", "Reject. Large effect")
+print(f"Odds ratio without controls {M['or_raw']:.1f}, with controls {M['or_late']:.1f}. Orders split across sellers: {M['or_multi']:.1f}")
+base = m1.predict(q); cf = m1.predict(q.assign(late=0)); M["excess_share"] = (base.sum() - cf.sum()) / base.sum() * 100
+print(f"If no order were late, the model expects {M['excess_share']:.0f}% fewer bad reviews")
+#%% md
+The controlled estimate stays close to the raw one, so price, region, season and category do not explain the link. Something I cannot see still could.
+
+### Which leg of the journey is slow?
+#%% py fig=legs
+ok = d[~bad]; L = ok.groupby("late")[["seller_leg", "carrier_leg"]].mean()
+M["seller_x"], M["carrier_x"] = L.loc[True] - L.loc[False]
+fig, ax = plt.subplots(figsize=(9, 2.8)); y = ["On time", "Late"]
+ax.barh(y, L.seller_leg, color=GREY, label="Order placed to carrier pickup"); ax.barh(y, L.carrier_leg, left=L.seller_leg, color=BLUE, label="Carrier pickup to customer")
+for i, (s, c) in enumerate(L.values): ax.text(s / 2, i, f"{s:.1f}", ha="center", va="center", fontsize=9); ax.text(s + c / 2, i, f"{c:.1f}", ha="center", va="center", color="white", fontsize=9)
+ax.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(.5, -.25)); ax.set(title="Late orders lose their time with the carrier", xlabel="Average days"); ax.grid(axis="y", visible=False); plt.show()
+#%% md
+### Where to start
+#%% py fig=routes
+st = d.groupby("customer_state").agg(n=("late", "size"), late=("late", "mean"), late_n=("late", "sum"), days=("days", "median"), low=("low", "mean")); st = st[st.n > 300].sort_values("late_n")
+M.update(rj_late=st.loc["RJ", "late"] * 100, sp_late=st.loc["SP", "late"] * 100, rj_share=st.loc["RJ", "late_n"] / d.late.sum() * 100, rj_orders=st.loc["RJ", "n"] / len(d) * 100)
+fig, ax = plt.subplots(figsize=(9, 5)); ax.scatter(st.n, st.late * 100, s=st.late_n / 2.2, color=BLUE, alpha=.55, edgecolor="white")
+for k, r in st.iterrows():
+    if r.late_n > 120 or r.late > .13: ax.annotate(k, (r.n, r.late * 100), xytext=(0, -3), textcoords="offset points", ha="center", fontsize=9, fontweight="bold")
+ax.set_xscale("log"); ax.axhline(M["late_pct"], color=INK, lw=1, ls="--"); ax.set(title="Rio de Janeiro combines high volume with a high late rate", xlabel="Delivered orders (log scale). Bubble = number of late orders", ylabel="Late (%)"); plt.show()
+rt = d.groupby(["seller_state", "customer_state"]).agg(orders=("late", "size"), late_pct=("late", lambda s: s.mean() * 100), late_orders=("late", "sum")); rt.sort_values("late_orders", ascending=False).head(6).round(1)
+#%% md
+### Hypothesis tests
+#%% py
+u, p = stats.mannwhitneyu(d[d.late].review_score, d[~d.late].review_score)
+record("Scores are the same for late and on-time orders", "Mann-Whitney", p, f"mean {M['s_late']:.2f} vs {M['s_ok']:.2f}", "Reject")
+c = pd.crosstab(d.customer_state, d.late); chi, p, *_ = stats.chi2_contingency(c)
+record("Late rate is the same in every state", "Chi-square", p, f"Cramér's V = {np.sqrt(chi / c.values.sum()):.2f}", "Reject, modest effect")
+pd.DataFrame(TESTS)
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+pd.Series({"Delivered orders reviewed": f"{len(d):,}", "Late %": round(M["late_pct"], 1), "Median delivery days": round(M["days_med"], 1), "1-2 stars, late %": round(M["low_late"], 1), "1-2 stars, on time %": round(M["low_ok"], 1),
+           "RJ late %": round(M["rj_late"], 1), "RJ share of all late orders %": round(M["rj_share"], 1)}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Start with Rio de Janeiro.** It has {{rj_orders:.0f}}% of orders and {{rj_share:.0f}}% of the late ones, a {{rj_late:.0f}}% late rate against {{sp_late:.0f}}% in São Paulo.
+2. **Negotiate on the carrier leg.** Pushing sellers to pack faster works on the smaller part of the delay.
+3. **Warn the customer before the date passes.** Damage grows with each day, so a new honest date sent early is worth testing with an A/B test.
+4. **Keep split shipments down.** Orders with several sellers have {{or_multi:.1f}} times the odds of a bad review, even when on time.
+
+**Limits.** This is observational data and only includes orders that were reviewed. Undelivered orders are out of scope and probably unhappier. The data ends in 2018.

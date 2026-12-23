@@ -1,0 +1,130 @@
+#%% md
+# COVID-19 in Waves: the deadliest wave was not the biggest
+
+**Data:** Johns Hopkins CSSE time series, 22 January 2020 to 9 March 2023 (CC BY 4.0)
+**Reader:** a public health team writing an after-action review
+
+### What I found
+
+1. **Cases are a poor guide to harm.** Global cases peaked at {{case_peak:.1f}} million a day in January 2022. Deaths had peaked a year earlier at {{death_peak:,.0f}} a day.
+2. **Deaths per reported case fell from {{cfr20:.1f}}% in 2020 to {{cfr22:.1f}}% in 2022.** Vaccination, prior infection, a milder variant and wider testing all push the same way, and this data cannot separate them.
+3. **Case growth gives about {{lag:.0f}} days of warning, and it varies a lot.** That is the median lag from growth in cases to growth in deaths. The middle half of countries sit between {{lag_lo:.0f}} and {{lag_hi:.0f}} days.
+4. **India's Delta wave killed {{ind_x:.1f}} times as many reported people as Omicron** even though the two peaks in daily cases were not far apart.
+
+### What I would do
+
+Trigger surge plans on case *growth*, which gives about {{lag:.0f}} days of warning, but size them on recent deaths per case.
+#%% py
+SETUP
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+#%% py
+P = "08_COVID19_Analysis/data/time_series_covid19_"
+raw = {k: pd.read_csv(src(P + f"{k}_global.csv")) for k in ("confirmed", "deaths", "recovered")}
+print({k: v.shape for k, v in raw.items()})
+audit(raw["confirmed"].iloc[:, :8])
+#%% md
+One column per day, and values are running totals. Recoveries look usable until you plot the end of the series.
+#%% py
+rec = raw["recovered"].iloc[:, 4:].sum(); rec.index = pd.to_datetime(rec.index, format="%m/%d/%y")
+print("Last day with a non-zero recovered total:", rec[rec > 0].index.max().date(), "| value on the last day of the file:", rec.iloc[-1])
+#%% md
+Recoveries were abandoned in August 2021. I drop them, which means no "active cases" metric.
+
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** When and where was the pandemic most deadly, and how much warning did case counts give?
+#%% py
+not_countries = ["Diamond Princess", "MS Zaandam", "Summer Olympics 2020", "Winter Olympics 2022", "Antarctica"]
+def tidy(k):
+    t = raw[k].drop(columns=["Province/State", "Lat", "Long"]).groupby("Country/Region").sum().T
+    t.index = pd.to_datetime(t.index, format="%m/%d/%y"); return t.drop(columns=not_countries, errors="ignore")
+conf, dead = tidy("confirmed"), tidy("deaths")
+assert conf.index.is_monotonic_increasing and conf.index.is_unique
+nc_raw, nd_raw = conf.diff(), dead.diff()
+print(f"Negative daily values (later corrections): {(nc_raw < 0).sum().sum():,} for cases, {(nd_raw < 0).sum().sum():,} for deaths, "
+      f"{(nc_raw < 0).sum().sum() / nc_raw.size:.2%} of all country-days")
+nc, nd = nc_raw.clip(lower=0).rolling(7).mean(), nd_raw.clip(lower=0).rolling(7).mean()     # weekends are under-reported, so use 7-day means
+pd.concat([conf.stack().rename("cases"), dead.stack().rename("deaths")], axis=1).to_csv("covid_tidy.csv")
+M.update(cases=conf.iloc[-1].sum() / 1e6, deaths=dead.iloc[-1].sum() / 1e6)
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### Cases and deaths did not peak together
+#%% py fig=waves
+gc, gd = nc.sum(axis=1), nd.sum(axis=1)
+M.update(case_peak=gc.max() / 1e6, death_peak=gd.max(), case_peak_d=f"{gc.idxmax():%-d %B %Y}", death_peak_d=f"{gd.idxmax():%-d %B %Y}")
+fig, ax = plt.subplots(2, 1, figsize=(10, 5.4), sharex=True)
+ax[0].fill_between(gc.index, gc / 1e6, color=GREY, lw=0); ax[1].fill_between(gd.index, gd / 1e3, color=BLUE, lw=0)
+ax[0].set_title("Reported cases peaked in January 2022, a year after deaths did"); ax[0].set_ylabel("Cases a day (million)"); ax[1].set_ylabel("Deaths a day (thousand)")
+for a, s, u in ((ax[0], gc, 1e6), (ax[1], gd, 1e3)): a.annotate(f"{s.idxmax():%b %Y}", (s.idxmax(), s.max() / u), xytext=(8, -8), textcoords="offset points", fontsize=9, fontweight="bold")
+plt.tight_layout(); plt.show()
+#%% md
+### Deaths per reported case, by year
+
+I shift deaths back by 14 days so that they are divided by the cases they came from.
+#%% py
+dc, dd = nc_raw.clip(lower=0).sum(axis=1), nd_raw.clip(lower=0).sum(axis=1).shift(-14)
+yr = pd.DataFrame({"cases": dc, "deaths": dd}).groupby(dc.index.year).sum(); yr["deaths per 100 cases"] = yr.deaths / yr.cases * 100
+M.update(cfr20=yr.iloc[0, 2], cfr21=yr.iloc[1, 2], cfr22=yr.iloc[2, 2])
+z = (yr.deaths[2020] / yr.cases[2020]) / (yr.deaths[2022] / yr.cases[2022]); M["cfr_x"] = z
+big = conf.iloc[-1][conf.iloc[-1] > 500_000].index
+by = pd.DataFrame({y: nd_raw.clip(lower=0).shift(-14).loc[str(y), big].sum() / nc_raw.clip(lower=0).loc[str(y), big].sum() * 100 for y in (2020, 2022)}).replace([np.inf], np.nan).dropna()
+p = stats.wilcoxon(by[2020], by[2022]).pvalue; M["cfr_n"] = int((by[2022] < by[2020]).sum()); M["cfr_N"] = len(by)
+record("Deaths per case were the same in 2020 and 2022", f"Wilcoxon, paired by country (n={len(by)})", p, f"{z:.0f} times lower in 2022", f"Reject. Fell in {M['cfr_n']} of {len(by)} countries")
+yr.round(2)
+#%% md
+### How much warning do cases give?
+
+Correlating the raw global series mixes waves with very different severity. I work on each country's daily *growth* instead, and find the shift at which deaths follow cases best.
+#%% py fig=lag
+def best_lag(c, lo="2020-09-01", hi="2021-08-31"):
+    x = np.log(nc[c].loc[lo:hi].clip(lower=1)).diff(7); best = []
+    for k in range(0, 36): 
+        y = np.log(nd[c].shift(-k).loc[lo:hi].clip(lower=.2)).diff(7); best.append(x.corr(y))
+    return int(np.nanargmax(best)), np.nanmax(best), best
+ctry = [c for c in dead.columns if dead[c].loc["2021-08-31"] - dead[c].loc["2020-09-01"] > 10_000]
+L = pd.DataFrame({c: best_lag(c)[:2] for c in ctry}, index=["lag", "r"]).T; L = L[L.r > .5]
+M.update(lag=L.lag.median(), lag_n=len(L), lag_lo=L.lag.quantile(.25), lag_hi=L.lag.quantile(.75))
+fig, ax = plt.subplots(figsize=(8.5, 3.8)); ax.hist(L.lag, bins=np.arange(-.5, 36.5, 2), color=BLUE, edgecolor="white"); ax.axvline(L.lag.median(), color=INK, lw=1.5)
+ax.text(L.lag.median() + .5, ax.get_ylim()[1] * .92, f"median {L.lag.median():.0f} days", fontweight="bold"); ax.grid(axis="x", visible=False)
+ax.set(title=f"Deaths usually followed cases within {M['lag_hi']:.0f} days, but the gap varies widely", xlabel="Days between growth in cases and growth in deaths, September 2020 to August 2021", ylabel="Countries"); plt.show()
+print(f"{len(L)} of {len(ctry)} countries with a clear signal, middle half between {M['lag_lo']:.0f} and {M['lag_hi']:.0f} days")
+#%% md
+### India: Delta against Omicron
+#%% py fig=india
+w = {"Delta": ("2021-03-01", "2021-07-31"), "Omicron": ("2021-12-15", "2022-03-31")}
+I = pd.DataFrame({k: {"peak cases a day": nc.India.loc[a:b].max(), "reported cases": nc_raw.India.clip(lower=0).loc[a:b].sum(), "reported deaths": nd_raw.India.clip(lower=0).loc[a:b].sum()} for k, (a, b) in w.items()})
+I.loc["deaths per 100 cases"] = I.loc["reported deaths"] / I.loc["reported cases"] * 100; M["ind_x"] = I.loc["reported deaths", "Delta"] / I.loc["reported deaths", "Omicron"]
+fig, ax = plt.subplots(2, 1, figsize=(10, 5), sharex=True); ax[0].fill_between(nc.index, nc.India / 1e3, color=GREY, lw=0); ax[1].fill_between(nd.index, nd.India, color=BLUE, lw=0)
+ax[0].set(title="India: two tall waves, very different loss of life", ylabel="Cases a day (thousand)"); ax[1].set(ylabel="Deaths a day"); plt.tight_layout(); plt.show()
+I.round(2)
+#%% md
+The India figures include batches of older deaths added later by some states, and excess mortality studies put the true toll far higher than the reported one. The comparison between waves is more reliable than either level.
+
+### United States: which states lost most, per person
+#%% py
+us = pd.read_csv(src(P + "deaths_US.csv")); lastc = us.columns[-1]
+# rows with zero population hold real deaths ("Unassigned", multi-county districts), so keep them in the numerator
+lost = us[us.Population == 0].groupby("Province_State")[lastc].sum().sort_values(ascending=False); print("Deaths a county-only filter would drop:", lost.head(4).to_dict())
+u = us.groupby("Province_State").agg(deaths=(lastc, "sum"), pop=("Population", "sum")); u = u[u["pop"] > 500_000]; u["per_100k"] = u.deaths / u["pop"] * 1e5
+u = u.sort_values("per_100k"); M.update(us_hi=u.index[-1], us_hi_v=u.per_100k.iloc[-1], us_lo_v=u.per_100k.iloc[0], us_lo=u.index[0])
+print(f"Spread: {u.index[0]} {u.per_100k.iloc[0]:.0f} to {u.index[-1]} {u.per_100k.iloc[-1]:.0f} deaths per 100,000"); pd.concat([u.tail(5)[::-1], u.head(4)]).round(0)
+#%% py
+pd.DataFrame(TESTS)
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+pd.Series({"Confirmed cases (M)": round(M["cases"], 1), "Reported deaths (M)": round(M["deaths"], 2), "Peak cases a day": M["case_peak_d"], "Peak deaths a day": M["death_peak_d"],
+           "Deaths per 100 cases, 2020": round(M["cfr20"], 2), "Deaths per 100 cases, 2022": round(M["cfr22"], 2), "Median warning time (days)": M["lag"]}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Lead dashboards with deaths and hospital load.** By cases alone, January 2022 looks like the worst moment of the pandemic. By deaths it was January 2021.
+2. **Use case growth as an early warning.** Expect about {{lag:.0f}} days, and plan for less, because a quarter of countries had {{lag_lo:.0f}} days or fewer.
+3. **Never compare fatality across countries without testing data.** The ratio depends on how many mild cases were found.
+4. **Keep definitions alive.** The recovered series was abandoned mid-pandemic and took a whole family of metrics with it.
+
+**Limits.** All counts are *reported*. Under-reporting differs by country and over time. There is no vaccination, testing or age data here, so I describe patterns and do not claim causes. State death rates are not age adjusted. Several countries show a lag of zero days, which probably reflects weekly batch reporting and pulls the median down.

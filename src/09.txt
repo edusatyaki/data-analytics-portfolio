@@ -1,0 +1,121 @@
+#%% md
+# PhonePe Digital Payments: growth is slowing, and tickets are shrinking
+
+**Data:** PhonePe Pulse official aggregates, 2018 Q1 to 2026 Q2, about 780 districts (CDLA-Permissive-2.0)
+**Reader:** a strategy team deciding where to sign up merchants next
+
+### What I found
+
+1. **The boom is maturing.** Value grew {{g19:.0f}}% in 2019 and {{g25:.0f}}% in 2025. The famous {{cagr:.0f}}% compound rate describes the past, and using it in a forecast would be a mistake.
+2. **People pay more often, for less.** In 2025 the number of payments rose {{c25:.0f}}% while the average payment fell {{atv25:.0f}}%, to ₹{{atv:,.0f}}.
+3. **Merchants now matter more than friends.** Retail payments went from {{r18:.0f}}% of transactions in 2018 to {{r26:.0f}}% in 2026.
+4. **The North-East grows fastest partly because it started small.** Growth there is {{ne_g:.0f}}% against {{rest_g:.0f}}% elsewhere, yet the eight states added only {{ne_add:.1f}}% of all new value.
+
+### What I would do
+
+Split the plan. Chase merchant density in large states where the extra value is, and run the North-East as a low-cost bet on the future.
+#%% py
+SETUP
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+#%% py
+P = "09_PhonePe_Digital_Payments/data/"
+at, au, am, mt, mu, mm = (pd.read_csv(src(P + f"{x}.csv")) for x in ("aggregated_transaction", "aggregated_user", "aggregated_merchant", "map_transaction", "map_user", "map_merchant"))
+print({n: x.shape for n, x in (("types", at), ("users", au), ("merchants", am), ("district value", mt))})
+audit(mt)
+#%% md
+### Does the detail add up to the total?
+
+District counts and state counts come from different source files, so they are an independent check on each other.
+#%% py
+k = ["state", "year", "quarter"]
+chk = pd.concat([mt.groupby(k)["count"].sum().rename("districts"), at.groupby(k)["count"].sum().rename("state")], axis=1)
+print(f"{len(chk)} state-quarters compared, {(chk.districts != chk.state).sum()} mismatches | duplicate district-quarters: {mt.duplicated(k + ['district']).sum()}")
+#%% md
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** Is growth still broad and fast, what is driving it, and where is merchant acceptance lagging users?
+#%% py
+nice = lambda s: s.str.replace("-", " ").str.title().str.replace("&", "and")
+for x in (at, au, am, mt, mu, mm): x["State"] = nice(x.state)
+mt["District"] = mt.district.str.replace(" district", "").str.title()
+mt["period"] = pd.PeriodIndex.from_fields(year=mt.year, quarter=mt.quarter, freq="Q")
+LC = 1e12        # one lakh crore rupees
+y = mt.groupby("year").agg(value=("amount", "sum"), count=("count", "sum")); y["value"] /= LC
+y["avg_payment"] = y.value * LC / y["count"]; y["value_growth_%"] = y.value.pct_change() * 100; y["count_growth_%"] = y["count"].pct_change() * 100; y["ticket_growth_%"] = y.avg_payment.pct_change() * 100
+f = y.loc[2018:2025]
+M.update(g19=f["value_growth_%"][2019], g25=f["value_growth_%"][2025], cagr=((f.value[2025] / f.value[2018]) ** (1 / 7) - 1) * 100, c25=f["count_growth_%"][2025], atv25=-f["ticket_growth_%"][2025], atv=f.avg_payment[2025], v25=f.value[2025], v18=f.value[2018])
+mt.drop(columns=["period"]).to_csv("phonepe_district_clean.csv", index=False)
+print("2026 has two quarters only, so yearly growth stops at 2025"); y.round(1)
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### Growth is slowing
+#%% py fig=growth
+fig, ax = plt.subplots(1, 2, figsize=(11.5, 4)); ax[0].bar(f.index, f.value, color=GREY); ax[0].bar(2025, f.value[2025], color=BLUE)
+for i, v in f.value.items(): ax[0].text(i, v + 2, f"{v:.0f}" if v > 10 else f"{v:.1f}", ha="center", fontsize=9)
+ax[0].set(title="Value keeps rising", ylabel="Rs lakh crore"); ax[0].grid(axis="x", visible=False)
+g = f["value_growth_%"].dropna(); ax[1].plot(g.index, g, color=BLUE, marker="o", lw=2.5); [ax[1].text(i, v + 8, f"{v:.0f}%", ha="center", fontsize=9) for i, v in g.items()]
+ax[1].set(title="The growth rate has fallen sharply", ylabel="Growth on previous year (%)", ylim=(0, g.max() * 1.15)); plt.tight_layout(); plt.show()
+q = mt.groupby("period").amount.sum() / LC; qy = q.pct_change(4) * 100; M["h1_26"] = (q["2026Q1":"2026Q2"].sum() / q["2025Q1":"2025Q2"].sum() - 1) * 100
+print("Year-on-year growth by quarter:", qy.iloc[-6:].round(1).to_dict())
+#%% md
+### More payments, smaller payments
+#%% py fig=ticket
+qq = mt.groupby("period").agg(a=("amount", "sum"), c=("count", "sum")); tick = qq.a / qq.c; M.update(tick_peak=tick.max(), tick_peak_q=str(tick.idxmax()), tick_now=tick.iloc[-1])
+fig, ax = plt.subplots(figsize=(9.5, 3.8)); x = tick.index.to_timestamp(); ax.plot(x, tick, color=BLUE, lw=2.5); ax.axvspan(pd.Timestamp("2020-03-25"), pd.Timestamp("2020-06-30"), color="#F1F3F6"); ax.text(pd.Timestamp("2020-07-10"), 250, "2020 lockdown", fontsize=9, color="#5B6271")
+ax.set(title="The average payment has fallen since the lockdown peak", ylabel="Rupees per transaction", ylim=(0, None)); plt.show()
+print(f"Peak ₹{tick.max():,.0f} in {tick.idxmax()}, latest ₹{tick.iloc[-1]:,.0f}")
+#%% md
+### What people use it for
+#%% py fig=mix
+mix = at.pivot_table(index="year", columns="transaction_type", values="count", aggfunc="sum"); sh = mix.div(mix.sum(axis=1), axis=0) * 100
+M.update(r18=sh.Retail[2018], r26=sh.Retail[2026], p18=sh.P2P[2018], p26=sh.P2P[2026])
+fig, ax = plt.subplots(figsize=(9, 4)); 
+for c, col in (("Retail", BLUE), ("P2P", INK), ("Utility", GREY)): ax.plot(sh.index, sh[c], color=col, lw=2.5, marker="o", label=c); ax.text(2026.12, sh[c][2026], f"{c} {sh[c][2026]:.0f}%", va="center", fontsize=9.5)
+ax.set(title="Shop payments overtook transfers between people", ylabel="Share of transactions (%)", xlim=(2017.8, 2027.2), ylim=(0, 75), xticks=range(2018, 2027)); plt.show()
+#%% md
+### Where the growth is, in percent and in rupees
+
+Fast growth from a tiny base makes a good headline and little money. I show both.
+#%% py fig=states
+s = mt.pivot_table(index="State", columns="year", values="amount", aggfunc="sum") / LC
+st = pd.DataFrame({"value25": s[2025], "added": s[2025] - s[2024], "growth": (s[2025] / s[2024] - 1) * 100})
+NE = ["Arunachal Pradesh", "Assam", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Sikkim", "Tripura"]; st["NE"] = st.index.isin(NE)
+u, p = stats.mannwhitneyu(st[st.NE].growth, st[~st.NE].growth); rb = 2 * u / (st.NE.sum() * (~st.NE).sum()) - 1
+rho, p2 = stats.spearmanr(st.value25, st.growth)
+M.update(ne_g=st[st.NE].growth.median(), rest_g=st[~st.NE].growth.median(), ne_add=st[st.NE].added.sum() / st.added.sum() * 100, top5=st.value25.nlargest(5).sum() / st.value25.sum() * 100, top5_add=st.loc[st.value25.nlargest(5).index, "added"].sum() / st.added.sum() * 100)
+record("North-East grows at the same rate as other states", "Mann-Whitney, 2025", p, f"rank-biserial = {rb:.2f}", "Reject. North-East is faster")
+record("Growth is unrelated to state size", "Spearman", p2, f"rho = {rho:.2f}", "Smaller markets grow faster" if p2 < .05 and rho < 0 else "No clear link")
+fig, ax = plt.subplots(figsize=(9.5, 5)); ax.scatter(st.value25, st.growth, s=st.added * 160 + 12, c=np.where(st.NE, ORANGE, BLUE), alpha=.6, edgecolor="white"); ax.set_xscale("log")
+for k2 in ("Maharashtra", "Karnataka", "Telangana", "Rajasthan", "Meghalaya", "Manipur", "Assam"): ax.annotate(k2, (st.value25[k2], st.growth[k2]), xytext=(13 if k2 in ("Maharashtra", "Karnataka", "Telangana", "Rajasthan") else 7, 0), textcoords="offset points", ha="left", va="center", fontsize=8.5)
+ax.set(title="Small markets grow fastest, large ones add the money", xlabel="Value in 2025, Rs lakh crore (log scale). Bubble = value added, orange = North-East", ylabel="Growth, 2024 to 2025 (%)", xlim=(6e-4, 130)); plt.show()
+#%% md
+### Where users outnumber merchants
+#%% py
+l = lambda d: d[(d.year == 2026) & (d.quarter == 2)].groupby("State").registered_count.sum()
+um = pd.DataFrame({"users_m": l(au) / 1e6, "merchants_m": l(am) / 1e6}); um["users_per_merchant"] = um.users_m / um.merchants_m
+bench = um[um.users_m > 10].users_per_merchant.quantile(.25)
+um["merchants_to_reach_best_quarter_k"] = ((um.users_m / bench - um.merchants_m) * 1e3).clip(lower=0)
+M.update(upm=um.users_m.sum() / um.merchants_m.sum(), bench=bench, users=um.users_m.sum(), merch=um.merchants_m.sum())
+top = um.sort_values("merchants_to_reach_best_quarter_k", ascending=False).head(8); M["gap3"] = " and ".join([", ".join(top.index[:2]), top.index[2]]); M["gap3_k"] = top.iloc[:3, 3].sum(); M["gap3_m"] = M["gap3_k"] / 1e3; M["gap_share"] = top.iloc[:3, 3].sum() / um.merchants_to_reach_best_quarter_k.sum() * 100
+print(f"National: {M['upm']:.0f} users per merchant. Best quarter of large states: {bench:.1f} or fewer"); top.round(1)
+#%% py
+d = mt[mt.year == 2025].groupby(["State", "District"]).amount.sum().sort_values(ascending=False); M.update(d10=d.head(10).sum() / d.sum() * 100, blr=d.iloc[0] / LC, d_n=len(d))
+print(f"Top 10 of {len(d)} districts carry {M['d10']:.0f}% of value. {d.index[0][1]} alone: ₹{d.iloc[0] / LC:.1f} lakh crore"); pd.DataFrame(TESTS)
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+pd.Series({"Value 2025 (₹ lakh crore)": round(M["v25"], 1), "Growth 2025 %": round(M["g25"], 1), "Growth first half 2026 %": round(M["h1_26"], 1), "Average payment 2025 (₹)": round(M["atv"]), "Retail share 2026 %": round(M["r26"], 1),
+           "Users (M)": round(M["users"]), "Merchants (M)": round(M["merch"], 1), "Users per merchant": round(M["upm"], 1)}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Forecast from the recent growth rate**, {{g25:.0f}}% in 2025 and {{h1_26:.0f}}% in the first half of 2026.
+2. **Sign up merchants in {{gap3}} first.** Bringing them to the density of the best large states would take about {{gap3_m:.1f}} million merchants, {{gap_share:.0f}}% of the national gap.
+3. **Design for small payments.** Falling ticket size makes cost per transaction the number to watch.
+4. **Keep the North-East as an option.** Low cost, regional language, no large revenue expected yet.
+
+**Limits.** This is one company's data, so market share effects and market growth are mixed together. Registered users and merchants are cumulative sign-ups, not active ones. Rupee values are not adjusted for inflation.

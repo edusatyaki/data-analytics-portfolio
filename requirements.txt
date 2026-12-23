@@ -1,0 +1,13 @@
+pandas
+numpy
+matplotlib
+seaborn
+scipy
+statsmodels
+scikit-learn
+duckdb
+openpyxl
+nbformat
+nbclient
+ipykernel
+pillow

@@ -1,0 +1,112 @@
+#%% md
+# Superstore: the discount policy is the profit problem
+
+**Data:** Tableau Sample Superstore, 9,994 order lines, 2014 to 2017
+**Reader:** a CFO asking why sales grow and margin does not
+
+### What I found
+
+1. **The company makes {{margin:.1f}}% on ${{sales:.2f}} million.** Lines sold at a discount above 20% are {{deep_share:.0f}}% of sales and lose ${{deep_loss:.0f}}k.
+2. **Bad regions are discount regions.** Central earns {{central:.1f}}% against {{west:.1f}}% in the West. On lines sold without a discount, Central earns {{central0:.0f}}% and the West {{west0:.0f}}%.
+3. **Deep discounts do not buy bigger orders.** Quantity per line is {{q_deep:.1f}} units at deep discount and {{q_none:.1f}} at full price.
+4. **A 20% cap pays even if every one of those sales walks away.** Losing them all adds ${{gain0:.0f}}k, because today they lose money. Any that stay are a bonus.
+
+### What I would do
+
+Cap discounts at 20% in the four states that lose the most, for one quarter, and measure what happens to volume. If half the affected orders are lost, the model still shows about ${{gain50:.0f}}k more profit over the four years.
+#%% py
+SETUP
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+
+The file is Windows-1252, not UTF-8. Postal codes are read as text to keep leading zeros.
+#%% py
+raw = pd.read_csv(src("12_Superstore_Sales/data/Sample_Superstore.csv"), encoding="cp1252", dtype={"Postal Code": str})
+audit(raw)
+#%% md
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** Why is margin thin, and which single policy change would improve it most?
+#%% py
+d = raw.drop(columns=["Row ID", "Country"]).copy()
+for c in ("Order Date", "Ship Date"): d[c] = pd.to_datetime(d[c], format="%m/%d/%Y")
+rep = d.duplicated().sum(); d = d.drop_duplicates()
+assert (d["Ship Date"] >= d["Order Date"]).all() and d.Discount.between(0, .8).all() and (d.Quantity > 0).all()
+d["Year"] = d["Order Date"].dt.year; d["Cost"] = d.Sales - d.Profit; d["List"] = d.Sales / (1 - d.Discount); d["Margin"] = d.Profit / d.Sales
+d["Band"] = pd.cut(d.Discount, [-.01, 0, .2, .4, .8], labels=["None", "Up to 20%", "21-40%", "Above 40%"])
+d["Postal Code"] = d["Postal Code"].str.zfill(5); d.to_csv("superstore_clean.csv", index=False)
+M.update(sales=d.Sales.sum() / 1e6, profit=d.Profit.sum() / 1e3, margin=d.Profit.sum() / d.Sales.sum() * 100)
+print(f"Rows repeated once the row number is ignored: {rep} | sales {d.Sales.sum():,.0f} | profit {d.Profit.sum():,.0f}")
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### Sales grow, margin does not
+#%% py
+y = d.groupby("Year")[["Sales", "Profit"]].sum(); y["Margin %"] = y.Profit / y.Sales * 100; M.update(m14=y["Margin %"][2014], m17=y["Margin %"][2017], grow=(y.Sales[2017] / y.Sales[2014] - 1) * 100); y.round(1)
+#%% md
+### Where profit leaks
+#%% py fig=bands
+b = d.groupby("Band", observed=True).agg(sales=("Sales", "sum"), profit=("Profit", "sum"), lines=("Sales", "size"), units=("Quantity", "mean")); b["margin"] = b.profit / b.sales * 100
+deep = d.Discount > .2; M.update(deep_share=d[deep].Sales.sum() / d.Sales.sum() * 100, deep_loss=-d[deep].Profit.sum() / 1e3, deep_lines=deep.mean() * 100, q_deep=d[deep].Quantity.mean(), q_none=d[d.Discount == 0].Quantity.mean())
+fig, ax = plt.subplots(figsize=(8.5, 4)); ax.bar(b.index.astype(str), b.profit / 1e3, color=[BLUE, BLUE, RED, RED], width=.6); ax.axhline(0, color=INK, lw=.8)
+for i, r in enumerate(b.itertuples()): ax.text(i, r.profit / 1e3 + (6 if r.profit > 0 else -6), f"{'-' if r.profit < 0 else ''}${abs(r.profit) / 1e3:,.0f}k\n{r.margin:.0f}% margin", ha="center", va="bottom" if r.profit > 0 else "top", fontsize=9)
+ax.set(title="Everything above a 20% discount loses money", xlabel="Discount given", ylabel="Total profit ($ thousand)", ylim=(-160, 380)); ax.grid(axis="x", visible=False); plt.show(); b.round(1)
+#%% py fig=subcats
+s = d.groupby("Sub-Category").agg(Sales=("Sales", "sum"), Profit=("Profit", "sum")).join(d[d.Discount <= .2].groupby("Sub-Category").Profit.sum().rename("P20")).sort_values("Profit"); i = np.arange(len(s))
+fig, ax = plt.subplots(figsize=(9, 6)); ax.barh(i, s.Profit / 1e3, color=[RED if v < 0 else GREY for v in s.Profit], height=.65, label="All lines"); ax.scatter(s.P20 / 1e3, i, color=BLUE, zorder=3, s=40, label="Only lines with a discount of 20% or less"); ax.set_yticks(i, s.index); ax.axvline(0, color=INK, lw=.8); ax.legend(frameon=False, loc="lower right"); ax.grid(axis="y", visible=False)
+ax.set(title="Tables and Bookcases are fixable: the losses come from deep discounts", xlabel="Profit ($ thousand)"); plt.show(); M.update(tabl=-s.Profit["Tables"] / 1e3, bcl=-s.Profit["Bookcases"] / 1e3, tab=s.Profit["Tables"] / 1e3, tab20=s.P20["Tables"] / 1e3, bc=s.Profit["Bookcases"] / 1e3, bc20=s.P20["Bookcases"] / 1e3)
+#%% md
+### Is Central a bad region, or just a generous one?
+#%% py fig=regions
+f = lambda x: x.Profit.sum() / x.Sales.sum() * 100
+rg = pd.DataFrame({"All lines": d.groupby("Region").apply(f), "Full price only": d[d.Discount == 0].groupby("Region").apply(f), "Average discount %": d.groupby("Region").Discount.mean() * 100}).sort_values("All lines")
+M.update(central=rg.loc["Central"].iloc[0], west=rg.loc["West"].iloc[0], central0=rg.loc["Central"].iloc[1], west0=rg.loc["West"].iloc[1])
+fig, ax = plt.subplots(figsize=(8.5, 3.6)); i = np.arange(4); ax.barh(i + .2, rg.iloc[:, 1], .38, color=GREY, label="Full price lines only"); ax.barh(i - .2, rg.iloc[:, 0], .38, color=BLUE, label="All lines"); ax.set_yticks(i, [f"{r}\n(avg discount {v:.0f}%)" for r, v in zip(rg.index, rg.iloc[:, 2])])
+for q in i: ax.text(rg.iloc[q, 1] + .4, q + .2, f"{rg.iloc[q, 1]:.0f}%", va="center", fontsize=9); ax.text(rg.iloc[q, 0] + .4, q - .2, f"{rg.iloc[q, 0]:.0f}%", va="center", fontsize=9)
+ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(.5, -.2), ncol=2); ax.set(title="Regions look alike once discounts are removed", xlabel="Profit margin (%)", xlim=(0, 42)); ax.grid(axis="y", visible=False); plt.show()
+st = d.groupby("State").agg(profit=("Profit", "sum"), sales=("Sales", "sum"), discount=("Discount", "mean")).sort_values("profit"); M["states"] = ", ".join(st.index[:4]); st.head(6).round(2)
+#%% md
+### Does a discount at least bring volume?
+
+If discounts worked, discounted lines would carry more units. I compare quantity within the same product, so that product mix cannot explain the result.
+#%% py
+import statsmodels.formula.api as smf
+w = d.copy(); w["qd"] = w.Quantity - w.groupby("Product ID").Quantity.transform("mean"); w["dd"] = w.Discount - w.groupby("Product ID").Discount.transform("mean")
+m = smf.ols("qd ~ dd - 1", w).fit(cov_type="cluster", cov_kwds={"groups": w["Product ID"].astype("category").cat.codes}); ci = m.conf_int().loc["dd"]; M["units20"] = m.params["dd"] * .2
+record("Discount does not change units per line", "Regression within product, clustered errors", m.pvalues["dd"], f"{m.params['dd'] * .1:+.2f} units per 10 points ({ci[0] * .1:+.2f} to {ci[1] * .1:+.2f})", "No evidence that discounts lift quantity" if m.pvalues["dd"] > .05 else "Small effect")
+r, p = stats.spearmanr(d.Discount, d.Margin); record("Discount is unrelated to margin", "Spearman", p, f"rho = {r:.2f}", "Reject. Very strong link")
+k = stats.kruskal(*[g.Margin for _, g in d[d.Discount == 0].groupby("Region")]); n = (d.Discount == 0).sum(); record("At full price, regions have the same margin", "Kruskal-Wallis", k.pvalue, f"epsilon² = {max(0, (k.statistic - 3) / (n - 4)):.3f}", "No practical difference" )
+pd.DataFrame(TESTS)
+#%% md
+This covers units per line only. A discount may bring a customer in the door who would not have ordered at all, and that is not visible here. So the next step does not assume volume holds.
+
+### What a 20% cap would be worth
+
+For every line above 20% I reprice at 20% off list, keep the unit cost, and vary the share of those lines that customers still accept.
+#%% py fig=cap
+z = d[deep]; new = (z.List * .8 - z.Cost).sum(); keep = np.linspace(0, 1, 11); gain = (keep * new - z.Profit.sum()) / 1e3
+M.update(gain0=gain[0], gain50=gain[5], gain100=gain[10], new_margin50=(d.Profit.sum() + gain[5] * 1e3) / (d.Sales.sum() - z.Sales.sum() + .5 * (z.List * .8).sum()) * 100)
+fig, ax = plt.subplots(figsize=(8.5, 3.9)); ax.plot(keep * 100, gain, color=BLUE, lw=2.5, marker="o"); ax.set(title="The cap helps at every level of customer loss", xlabel="Share of deep-discount lines that stay at 20% off (%)", ylabel="Extra profit, four years ($ thousand)", ylim=(0, None))
+for q in (0, 5, 10): ax.annotate(f"+${gain[q]:,.0f}k", (keep[q] * 100, gain[q]), xytext=(0, 9), textcoords="offset points", ha="center", fontweight="bold", fontsize=9)
+plt.show()
+#%% md
+### Is profit concentrated in a few customers?
+#%% py
+c = d.groupby("Customer ID").agg(profit=("Profit", "sum"), sales=("Sales", "sum"), deep=("Discount", lambda s: (s > .2).mean() * 100)); M.update(loss_c=int((c.profit < 0).sum()), n_c=len(c), deep_lossc=c[c.profit < 0].deep.mean(), deep_ok=c[c.profit >= 0].deep.mean())
+print(f"{M['loss_c']} of {len(c)} customers lose money. {M['deep_lossc']:.0f}% of their lines are deep discounts, against {M['deep_ok']:.0f}% for the others.")
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+ov = d.groupby("Order ID").Sales.sum(); pd.Series({"Sales $M": round(M["sales"], 2), "Profit $k": round(M["profit"]), "Margin %": round(M["margin"], 1), "Average order $": round(ov.mean(), 1), "Lines above 20% discount %": round(M["deep_lines"], 1),
+           "Loss on those lines $k": round(M["deep_loss"]), "Loss-making customers": M["loss_c"]}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Cap discounts at 20%**, first in {{states}}, with manager approval above that.
+2. **Keep Tables and Bookcases.** Without deep discounts, Tables move from a ${{tabl:.0f}}k loss to a ${{tab20:.0f}}k profit and Bookcases from a ${{bcl:.0f}}k loss to a ${{bc20:.0f}}k profit.
+3. **Judge regional managers on full-price margin and discount level separately.** Total margin blames geography for a pricing habit.
+4. **Review the {{loss_c}} loss-making customers through their discounts,** which are the usual cause.
+
+**Limits.** This is a teaching dataset. The cap estimate assumes unit cost stays the same and leaves out knock-on losses, such as a customer who also stops buying full-price items. That is why I ask for a trial and not a rollout.

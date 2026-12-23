@@ -1,0 +1,195 @@
+#%% md
+# Retail Store Analytics in SQL: three flat years and what sits underneath
+
+**Data:** Retail case study, 3 tables, 23,053 transaction lines, January 2011 to February 2014
+**Tool:** SQL on DuckDB, inside Python. The queries are standard enough to move to PostgreSQL with small changes
+**Reader:** a retail head who wants to restart growth
+
+### What I found
+
+1. **Revenue has not grown.** Net sales were {{y11:.1f}}M in 2011, {{y12:.1f}}M in 2012 and {{y13:.1f}}M in 2013. January 2011 is almost empty in the data, so even the small 2012 rise is overstated.
+2. **e-Shop brings in {{eshop:.0f}}% of net revenue**, about twice any other channel. The three other channels together are still larger, so "go fully digital" would be the wrong reading.
+3. **Returns cost {{ret:.1f}}% of gross sales** and look much the same everywhere. Categories differ by {{ret_gap:.1f}} points at most, which is borderline noise (p = {{ret_p:.2f}}), and channels do not differ at all.
+4. **Customers behave alike.** The top fifth of customers bring {{top20:.0f}}% of revenue, far from the usual 80/20 pattern, so a VIP programme has little to work with.
+
+### What I would do
+
+Aim for a second and third purchase across the whole base instead of a VIP tier, and treat the returns problem as a process issue, not a category issue.
+#%% py
+SETUP
+#%% py
+try:
+    import duckdb
+except ImportError:
+    %pip install -q duckdb
+    import duckdb
+con = duckdb.connect()
+
+def sql(q):
+    return con.execute(q).df()
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+
+Everything is loaded as text first. If a date or number is malformed I want to see it, not have the loader guess.
+#%% py
+P = "06_Retail_Store_SQL/data/"
+for t, f in (("customer_stg", "Customer.csv"), ("transactions_stg", "Transactions.csv"), ("prod_cat_info", "prod_cat_info.csv")):
+    frame = pd.read_csv(src(P + f), dtype=str); con.register("tmp", frame); con.execute(f"CREATE TABLE {t} AS SELECT * FROM tmp"); con.unregister("tmp")
+audit(sql("SELECT * FROM transactions_stg"))
+#%% py
+sql("""
+SELECT CASE WHEN tran_date LIKE '%/%' THEN 'd/m/yyyy' ELSE 'dd-mm-yyyy' END AS date_format,
+       COUNT(*) AS rows,
+       MAX(CAST(split_part(replace(tran_date, '/', '-'), '-', 1) AS INT)) AS largest_first_part,
+       MAX(CAST(split_part(replace(tran_date, '/', '-'), '-', 2) AS INT)) AS largest_second_part
+FROM transactions_stg GROUP BY 1
+""")
+#%% md
+Two date formats. The second part never goes above 12 in either, so both are day first and can be parsed with one rule.
+
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** Which channel, product or customer group could restart growth, and how much is lost to returns?
+#%% py
+con.execute("""
+CREATE TABLE transactions AS
+SELECT DISTINCT                                              -- removes exact duplicate lines
+       CAST(transaction_id AS BIGINT) AS transaction_id, CAST(cust_id AS INT) AS cust_id,
+       CAST(strptime(replace(tran_date, '/', '-'), '%d-%m-%Y') AS DATE) AS tran_date,
+       CAST(prod_subcat_code AS INT) AS subcat_code, CAST(prod_cat_code AS INT) AS cat_code,
+       CAST(Qty AS INT) AS qty, CAST(Rate AS DOUBLE) AS rate, CAST(Tax AS DOUBLE) AS tax,
+       CAST(total_amt AS DOUBLE) AS total_amt, Store_type AS store_type, CAST(Qty AS INT) < 0 AS is_return
+FROM transactions_stg;
+
+CREATE TABLE customer AS
+SELECT CAST(customer_Id AS INT) AS customer_id, CAST(strptime(DOB, '%d-%m-%Y') AS DATE) AS dob,
+       COALESCE(NULLIF(Gender, ''), 'Unknown') AS gender, CAST(city_code AS INT) AS city_code
+FROM customer_stg;
+
+CREATE TABLE product AS
+SELECT CAST(prod_cat_code AS INT) AS cat_code, prod_cat, CAST(prod_sub_cat_code AS INT) AS subcat_code, prod_subcat FROM prod_cat_info;
+
+CREATE VIEW sales AS                                         -- the product key needs BOTH columns
+SELECT t.*, p.prod_cat, p.prod_subcat, c.gender, c.city_code, date_diff('year', c.dob, t.tran_date) AS age
+FROM transactions t JOIN product p USING (cat_code, subcat_code) JOIN customer c ON c.customer_id = t.cust_id;
+""");
+#%% md
+### Data tests
+
+Each test is a query with an expected answer. If one fails, the notebook stops.
+#%% py
+tests = {
+ "rows after removing duplicates": ("SELECT COUNT(*) FROM transactions", 23040),
+ "joins neither lose nor multiply rows": ("SELECT COUNT(*) FROM sales", 23040),
+ "customers missing from the customer table": ("SELECT COUNT(*) FROM transactions t LEFT JOIN customer c ON c.customer_id = t.cust_id WHERE c.customer_id IS NULL", 0),
+ "tax is 10.5% of qty x rate": ("SELECT COUNT(*) FROM transactions WHERE abs(tax - 0.105 * abs(qty * rate)) > 0.01", 0),
+ "total = qty x rate + tax": ("SELECT COUNT(*) FROM transactions WHERE abs(abs(total_amt) - abs(qty * rate) - tax) > 0.01", 0),
+ "returns with no matching sale": ("SELECT COUNT(DISTINCT transaction_id) FROM transactions r WHERE is_return AND NOT EXISTS (SELECT 1 FROM transactions s WHERE s.transaction_id = r.transaction_id AND NOT s.is_return)", 2),
+}
+out = pd.DataFrame([(k, sql(q).iloc[0, 0], e) for k, (q, e) in tests.items()], columns=["test", "result", "expected"])
+assert (out.result == out.expected).all(); out
+#%% py
+print("If the product join used only the category code, the row count would be", sql("SELECT COUNT(*) FROM transactions t JOIN product p USING (cat_code)").iloc[0, 0])
+sql("SELECT * FROM sales").to_csv("retail_sales_clean.csv", index=False)
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### Growth, quarter by quarter
+#%% py fig=growth
+q = sql("""
+WITH m AS (
+  SELECT date_trunc('quarter', tran_date) AS quarter, SUM(total_amt) / 1e6 AS net, COUNT(DISTINCT cust_id) AS buyers,
+         COUNT(DISTINCT tran_date) AS trading_days
+  FROM sales GROUP BY 1)
+SELECT *, net / LAG(net, 4) OVER (ORDER BY quarter) - 1 AS yoy FROM m ORDER BY quarter""")
+y = sql("SELECT year(tran_date) AS y, SUM(total_amt) / 1e6 AS net, COUNT(DISTINCT tran_date) AS trading_days FROM sales GROUP BY 1 ORDER BY 1").set_index("y")
+M.update(y11=y.net[2011], y12=y.net[2012], y13=y.net[2013])
+w = q[(q.quarter >= "2011-04-01") & (q.quarter < "2014-01-01")]
+fig, ax = plt.subplots(figsize=(9, 3.8)); ax.bar([f"Q{(d.month - 1) // 3 + 1}\n{d.year}" for d in w.quarter], w.net, color=BLUE, width=.7)
+ax.set(title="Net revenue has stayed flat since the data settles in 2011", ylabel="Net revenue (million)"); ax.grid(axis="x", visible=False); plt.show()
+y.round(2)
+#%% md
+### Channel, category and what the average hides
+#%% py fig=channels
+ch = sql("""
+SELECT store_type, SUM(total_amt) / 1e6 AS net, COUNT(*) FILTER (NOT is_return) AS sales_lines, COUNT(DISTINCT cust_id) AS buyers,
+       AVG(total_amt) FILTER (NOT is_return) AS avg_ticket,
+       100.0 * COUNT(*) FILTER (is_return) / COUNT(*) FILTER (NOT is_return) AS return_rate,
+       100 * SUM(total_amt) / SUM(SUM(total_amt)) OVER () AS share
+FROM sales GROUP BY 1 ORDER BY net DESC""")
+M["eshop"] = ch.share[0]
+fig, ax = plt.subplots(1, 2, figsize=(11, 3.6), sharey=True); yy = ch.store_type[::-1]
+ax[0].barh(yy, ch.share[::-1], color=[GREY] * 3 + [BLUE]); ax[1].barh(yy, ch.avg_ticket[::-1], color=GREY)
+for a, v, f in ((ax[0], ch.share[::-1], "{:.0f}%"), (ax[1], ch.avg_ticket[::-1], "{:,.0f}")):
+    a.grid(axis="y", visible=False)
+    for i, k in enumerate(v): a.text(k * 1.01, i, f.format(k), va="center", fontsize=9)
+ax[0].set_title("e-Shop wins on number of orders"); ax[0].set_xlabel("Share of net revenue (%)"); ax[1].set_title("The ticket size is the same everywhere"); ax[1].set_xlabel("Average sale value"); plt.tight_layout(); plt.show()
+ch.round(1)
+#%% py
+sql("""
+WITH s AS (SELECT prod_cat, prod_subcat, SUM(total_amt) / 1e6 AS net FROM sales GROUP BY 1, 2)
+SELECT prod_cat, ROUND(SUM(net), 2) AS net_m, COUNT(*) AS subcategories, ROUND(SUM(net) / COUNT(*), 2) AS net_per_subcategory,
+       ARG_MAX(prod_subcat, net) AS best_subcategory
+FROM s GROUP BY 1 ORDER BY net_m DESC""")
+#%% md
+Books look like the star category. They also have the most subcategories. Divide by that count and every category earns about the same, so "invest in Books" is not supported by this data.
+
+### Returns: is anyone to blame?
+#%% py
+r = sql("""
+SELECT prod_cat, store_type, COUNT(*) FILTER (NOT is_return) AS sold, COUNT(*) FILTER (is_return) AS returned FROM sales GROUP BY 1, 2""")
+g = sql("SELECT SUM(total_amt) FILTER (NOT is_return) / 1e6 AS gross, -SUM(total_amt) FILTER (is_return) / 1e6 AS ret FROM sales").iloc[0]
+M.update(gross=g.gross, ret_v=g.ret, ret=g.ret / g.gross * 100)
+def rate_test(by):
+    c = r.groupby(by)[["sold", "returned"]].sum(); c["kept"] = c.sold - c.returned
+    chi, p, *_ = stats.chi2_contingency(c[["kept", "returned"]]); return p, (c.returned / c.sold * 100), np.sqrt(chi / c.sold.sum())
+for by, name in (("prod_cat", "category"), ("store_type", "channel")):
+    p, rt, v = rate_test(by); record(f"Return rate is the same in every {name}", "Chi-square", p, f"{rt.min():.1f}% to {rt.max():.1f}%, V = {v:.3f}", "No evidence of a difference" if p > .1 else "Borderline, and small")
+    if by == "prod_cat": M["ret_p"], M["ret_gap"] = p, rt.max() - rt.min()
+pd.DataFrame(TESTS)
+#%% md
+### Who are the customers? RFM in SQL
+#%% py fig=rfm
+rfm = sql("""
+WITH base AS (
+  SELECT cust_id, date_diff('day', MAX(tran_date) FILTER (NOT is_return), (SELECT MAX(tran_date) FROM sales)) AS recency,
+         COUNT(DISTINCT transaction_id) FILTER (NOT is_return) AS frequency, SUM(total_amt) AS monetary
+  FROM sales GROUP BY 1),
+s AS (SELECT *, NTILE(5) OVER (ORDER BY recency DESC, cust_id) r, NTILE(5) OVER (ORDER BY frequency, cust_id) f, NTILE(5) OVER (ORDER BY monetary, cust_id) m FROM base WHERE recency IS NOT NULL)
+SELECT *, CASE WHEN r >= 4 AND f >= 4 THEN 'Active and frequent' WHEN r >= 4 THEN 'Recent, few orders'
+               WHEN f >= 4 THEN 'Frequent, gone quiet' WHEN r <= 2 AND f <= 2 THEN 'Lapsed' ELSE 'Middle' END AS segment
+FROM s""")
+seg = rfm.groupby("segment").agg(customers=("cust_id", "size"), revenue=("monetary", "sum"), orders=("frequency", "mean"), days_since=("recency", "median"))
+seg["share_customers_%"] = seg.customers / seg.customers.sum() * 100; seg["share_revenue_%"] = seg.revenue / seg.revenue.sum() * 100
+ms = rfm.monetary.sort_values(ascending=False); M["top20"] = ms.head(len(ms) // 5).sum() / ms.sum() * 100
+M.update(quiet_n=int(seg.loc["Frequent, gone quiet", "customers"]), quiet_rev=seg.loc["Frequent, gone quiet", "share_revenue_%"], quiet_days=seg.loc["Frequent, gone quiet", "days_since"], orders=rfm.frequency.mean(), n_cust=len(rfm))
+seg = seg.sort_values("share_revenue_%"); i = np.arange(len(seg)); fig, ax = plt.subplots(figsize=(9, 4))
+ax.barh(i + .2, seg["share_customers_%"], .38, color=GREY, label="Share of customers"); ax.barh(i - .2, seg["share_revenue_%"], .38, color=BLUE, label="Share of net revenue"); ax.set_yticks(i, seg.index)
+ax.legend(frameon=False, loc="lower right"); ax.grid(axis="y", visible=False); ax.set(title="A group of good customers has gone quiet", xlabel="%"); plt.show()
+seg.round(1)
+#%% md
+### Is the first purchase the last?
+#%% py
+co = sql("""
+WITH f AS (SELECT cust_id, MIN(tran_date) AS first_date FROM sales WHERE NOT is_return GROUP BY 1)
+SELECT year(first_date) AS cohort, COUNT(DISTINCT s.cust_id) AS customers,
+  ROUND(100.0 * COUNT(DISTINCT s.cust_id) FILTER (tran_date > first_date AND tran_date <= first_date + INTERVAL 180 DAY) / COUNT(DISTINCT s.cust_id), 1) AS back_within_180_days,
+  ROUND(100.0 * COUNT(DISTINCT s.cust_id) FILTER (tran_date > first_date AND tran_date <= first_date + INTERVAL 365 DAY) / COUNT(DISTINCT s.cust_id), 1) AS back_within_365_days
+FROM sales s JOIN f USING (cust_id) WHERE NOT is_return AND first_date <= DATE '2013-02-28' GROUP BY 1 ORDER BY 1""")
+M["back"] = np.average(co.back_within_365_days, weights=co.customers); co
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+pd.Series({"Gross sales M": round(M["gross"], 1), "Returns M": round(M["ret_v"], 1), "Net revenue M": round(M["gross"] - M["ret_v"], 1), "Return rate by value %": round(M["ret"], 1),
+           "Customers who bought": M["n_cust"], "Average orders per customer": round(M["orders"], 1), "Back within a year %": round(M["back"], 1)}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Win back the {{quiet_n:,.0f}} frequent buyers who went quiet.** They bring {{quiet_rev:.0f}}% of revenue and their last purchase was a median {{quiet_days:.0f}} days before the end of the data.
+2. **Do not cut a channel.** Ticket size is identical, so e-Shop's lead is about volume of orders.
+3. **Attack returns in the process** (delivery, packaging, product information), because the rate barely depends on category.
+4. **Drop the idea of a VIP tier** until spending becomes more concentrated.
+
+**Limits.** The file has no cost or marketing data, so I cannot speak about profit. The uniform behaviour across products and channels suggests the case data was generated, and a real retailer would show sharper differences.

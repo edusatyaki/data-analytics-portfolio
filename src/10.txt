@@ -1,0 +1,126 @@
+#%% md
+# Loan Default: a five-question rule that a loan officer can use
+
+**Data:** 255,347 loans, 11.6% default (Kaggle, `Loan_default.csv`)
+**Reader:** a credit policy team that wants fewer defaults without a black box
+
+### What I found
+
+1. **Five of sixteen fields carry the signal:** age, interest rate, income, job tenure and loan amount. Most of the others, such as education and marital status, are statistically significant and practically useless.
+2. **Counting five simple flags sorts borrowers well.** On loans the rule never saw, default runs from {{t0:.0f}}% with no flags to {{t5:.0f}}% with all five.
+3. **Simplicity has a price.** The rule scores {{auc_rule:.2f}} AUC against {{auc_lr:.2f}} for a logistic regression on every field. It suits a manual process. If decisions are made in software, use the model.
+4. **Sending the {{ref_share:.0f}}% of applicants with three or more flags to manual review catches {{ref_catch:.0f}}% of all defaults.**
+
+### What I would do
+
+Pilot the flag count for referring cases to a person, not for declining them. Age is the strongest driver here and is a protected trait in lending in many countries, so I also tested the rule without it: it drops to {{auc_noage:.2f}} AUC.
+#%% py
+SETUP
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import roc_auc_score
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+#%% py
+raw = pd.read_csv(src("10_Loan_Default_Analysis/data/Loan_default.csv"))
+audit(raw)
+#%% md
+No nulls, no duplicates, no odd labels. Real loan books never look like this, so I check the shapes.
+
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** Which borrower and loan traits go with default, how strongly, and can they become a rule that staff can apply by hand?
+#%% py
+d = raw.drop(columns="LoanID").copy()
+num = ["Age", "Income", "LoanAmount", "CreditScore", "MonthsEmployed", "NumCreditLines", "InterestRate", "LoanTerm", "DTIRatio"]
+cat = ["Education", "EmploymentType", "MaritalStatus", "HasMortgage", "HasDependents", "LoanPurpose", "HasCoSigner"]
+fig, ax = plt.subplots(2, 4, figsize=(12, 4.6))
+for a, c in zip(ax.flat, [c for c in num if c != "NumCreditLines"]): a.hist(d[c], bins=25, color=BLUE, edgecolor="white", lw=.3); a.set_xlabel(c); a.set_yticks([]); a.grid(False)
+fig.suptitle("Every field is flat, which points to generated data", x=.02, ha="left", fontweight="bold"); plt.tight_layout(); plt.show()
+q = d[num].quantile([.25, .75]); iqr = q.loc[.75] - q.loc[.25]
+print("Outliers by the IQR rule:", int(((d[num] < q.loc[.25] - 1.5 * iqr) | (d[num] > q.loc[.75] + 1.5 * iqr)).sum().sum()), "| default rate:", round(d.Default.mean() * 100, 2), "%")
+M.update(n=len(d), rate=d.Default.mean() * 100)
+#%% md
+I treat the results as a demonstration of method. The size of each effect belongs to this file, not to real borrowers.
+
+To keep the rule honest I set aside 30% of loans now and use them only at the end.
+#%% py
+tr, te = train_test_split(d, test_size=.3, stratify=d.Default, random_state=42)
+d.to_csv("loans_clean.csv", index=False); print(len(tr), "loans to learn from,", len(te), "held back")
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### Effect size first, p-value second
+
+With 179,000 training loans, almost any difference is "significant". I rank fields by how well each one alone separates defaulters from the rest (AUC: 0.50 is a coin toss).
+#%% py fig=effects
+rows = []
+for c in num:
+    a, b = tr[tr.Default == 1][c], tr[tr.Default == 0][c]; u, p = stats.mannwhitneyu(a, b); auc = u / len(a) / len(b)
+    rows.append((c, "Mann-Whitney", p, max(auc, 1 - auc), "higher" if auc > .5 else "lower"))
+for c in cat:
+    ct = pd.crosstab(tr[c], tr.Default); p = stats.chi2_contingency(ct)[1]; s = tr[c].map(tr.groupby(c).Default.mean())
+    rows.append((c, "Chi-square", p, roc_auc_score(tr.Default, s), "varies"))
+e = pd.DataFrame(rows, columns=["field", "test", "p", "auc", "defaulters are"]).sort_values("auc")
+fig, ax = plt.subplots(figsize=(9, 5.2)); ax.barh(e.field, e.auc - .5, left=.5, color=[BLUE if v > .56 else GREY for v in e.auc])
+for i, (v, p) in enumerate(zip(e.auc, e.p)): ax.text(v + .002, i, f"{v:.3f}" + ("   not significant" if p > .05 else ""), va="center", fontsize=9)
+ax.set(title="A handful of fields matter. Most significant ones do not", xlabel="How well the field alone separates defaulters (AUC)", xlim=(.5, .67)); ax.grid(axis="y", visible=False); plt.show()
+print("Significant at 5%:", int((e.p < .05).sum()), "of", len(e), "| useful (AUC above 0.56):", int((e.auc > .56).sum())); e[::-1].head(6).round(3)
+#%% md
+### Default rate along the strongest fields
+#%% py fig=bands
+fig, ax = plt.subplots(1, 4, figsize=(13, 3.6), sharey=True)
+for a, (c, b, l) in zip(ax, (("Age", [17, 25, 35, 45, 55, 70], ["18-25", "26-35", "36-45", "46-55", "56+"]), ("InterestRate", [0, 6, 10, 14, 18, 26], ["<6%", "6-10", "10-14", "14-18", "18%+"]),
+                        ("Income", [0, 3e4, 5e4, 8e4, 11e4, 2e5], ["<30k", "30-50", "50-80", "80-110", "110k+"]), ("MonthsEmployed", [-1, 12, 24, 48, 84, 200], ["<1y", "1-2y", "2-4y", "4-7y", "7y+"]))):
+    g = tr.groupby(pd.cut(tr[c], b, labels=l), observed=True).Default.mean() * 100; a.bar(g.index.astype(str), g, color=BLUE); a.axhline(tr.Default.mean() * 100, color=INK, lw=1, ls="--"); a.set_xlabel(c); a.grid(axis="x", visible=False); a.tick_params(axis="x", labelsize=8)
+ax[0].set_ylabel("Default rate (%)"); ax[0].set_title("Risk is highest for the youngest, the lowest paid and the newest in a job"); plt.tight_layout(); plt.show()
+#%% md
+### All fields together
+
+A logistic regression shows what each field adds when the others are held constant. Numbers are odds ratios for one standard deviation.
+#%% py
+import statsmodels.api as sm
+def design(x):
+    X = pd.get_dummies(x[num + cat], columns=cat, drop_first=True, dtype=float); X[num] = (X[num] - tr[num].mean()) / tr[num].std(); return sm.add_constant(X)
+lr = sm.Logit(tr.Default, design(tr)).fit(disp=0); ci = np.exp(lr.conf_int())
+odds = pd.DataFrame({"odds ratio": np.exp(lr.params), "low": ci[0], "high": ci[1]}).drop("const"); odds["strength"] = np.log(odds["odds ratio"]).abs()
+M.update(auc_lr=roc_auc_score(te.Default, lr.predict(design(te))), or_age=odds.loc["Age", "odds ratio"], or_rate=odds.loc["InterestRate", "odds ratio"])
+odds.sort_values("strength", ascending=False).head(9).drop(columns="strength").round(2)
+#%% md
+### Turning it into a rule, then testing it on unseen loans
+
+Five yes or no questions: under 30, rate above 18%, income under 50k, under two years in the job, no co-signer.
+#%% py fig=flags
+def flags(x, age=True):
+    f = [x.InterestRate > 18, x.Income < 50_000, x.MonthsEmployed < 24, x.HasCoSigner == "No"] + ([x.Age < 30] if age else [])
+    return sum(s.astype(int) for s in f)
+from statsmodels.stats.proportion import proportion_confint
+k = flags(te); g = te.groupby(k).Default.agg(["mean", "sum", "size"]); lo, hi = proportion_confint(g["sum"], g["size"], method="wilson")
+M.update(t0=g["mean"][0] * 100, t5=g["mean"][5] * 100, auc_rule=roc_auc_score(te.Default, k), auc_noage=roc_auc_score(te.Default, flags(te, False)), ref_share=(k >= 3).mean() * 100, ref_catch=te[k >= 3].Default.sum() / te.Default.sum() * 100, ref_rate=te[k >= 3].Default.mean() * 100, low_rate=te[k < 3].Default.mean() * 100)
+fig, ax = plt.subplots(figsize=(9, 4.2)); ax.bar(g.index, g["mean"] * 100, color=[GREY] * 3 + [BLUE] * 3, yerr=np.vstack([(g["mean"] - lo), (hi - g["mean"])]) * 100, ecolor=INK, error_kw={"lw": 1})
+for i, r in g.iterrows(): ax.text(i, hi[i] * 100 + 1.2, f"{r['mean']:.0%}\nn={r['size']:,.0f}", ha="center", fontsize=9)
+ax.set(title="Each extra flag raises default, on loans the rule never saw", xlabel="Number of risk flags", ylabel="Default rate (%), 95% interval", ylim=(0, 75)); ax.grid(axis="x", visible=False); plt.show()
+print(f"AUC on held-back loans: rule {M['auc_rule']:.3f}, rule without age {M['auc_noage']:.3f}, full logistic regression {M['auc_lr']:.3f}")
+#%% md
+### How much review is worth paying for?
+
+Every referral costs staff time and annoys a good customer. The table shows the trade for each cut-off.
+#%% py
+t = pd.DataFrame([{"refer at": f"{c}+ flags", "applicants referred %": (k >= c).mean() * 100, "defaults caught %": te[k >= c].Default.sum() / te.Default.sum() * 100, "default rate if referred %": te[k >= c].Default.mean() * 100,
+                   "good customers referred per default caught": ((k >= c) & (te.Default == 0)).sum() / te[k >= c].Default.sum(), "default rate of the rest %": te[k < c].Default.mean() * 100} for c in (1, 2, 3, 4)]).set_index("refer at"); M["good_per"] = t.iloc[2, 3]
+t.round(1)
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+pd.Series({"Loans": f"{len(d):,}", "Default rate %": round(M["rate"], 1), "Rule AUC": round(M["auc_rule"], 3), "Rule AUC without age": round(M["auc_noage"], 3), "Logistic AUC": round(M["auc_lr"], 3),
+           "Referred at 3+ flags %": round(M["ref_share"], 1), "Defaults caught %": round(M["ref_catch"], 1)}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Refer applicants with three or more flags.** Their default rate is {{ref_rate:.0f}}% against {{low_rate:.0f}}% for the rest, at a cost of {{good_per:.1f}} good customers reviewed for each default caught.
+2. **Take age out before any real use,** and have the remaining flags checked for indirect discrimination.
+3. **Investigate pricing.** High-rate loans default more. The rate may reflect risk already seen by the lender or may add to it, and only a pricing test can tell which.
+4. **Do not lean on credit score or term here.** They add little in this file, which is itself a reason to validate on real loans.
+
+**Limits.** The data appears to be generated, and includes only loans that were granted, so rejected applicants are invisible. There are no dates, so I cannot test the rule on a later period, which any real rollout would need.

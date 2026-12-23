@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Superstore | Satyaki Das</title>
+<meta name="description" content="Discounts above 20% lose $135k, and a cap pays even if those sales vanish.">
+<link rel="canonical" href="https://edusatyaki.github.io/data-analytics-portfolio/projects/12-superstore-discount-profit.html">
+<meta property="og:title" content="Superstore | Satyaki Das"><meta property="og:description" content="Discounts above 20% lose $135k, and a cap pays even if those sales vanish.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://edusatyaki.github.io/data-analytics-portfolio/projects/12-superstore-discount-profit.html"><meta property="og:image" content="https://edusatyaki.github.io/data-analytics-portfolio/img/12-bands.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B0C0E'/%3E%3Cpath d='M8 24v-7M16 24V8M24 24V13' stroke='%235FA8FF' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400..700&display=swap">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap"><a class="name" href="../index.html">Satyaki Das</a>
+<nav aria-label="Main"><a href="../index.html#projects">Projects</a><a href="../index.html#method">Method</a><a href="../index.html#about">About</a></nav></div></header>
+<main id="main">
+<div class="phead"><div class="wrap"><a class="back" href="../index.html#projects">&larr; All projects</a><h1>Superstore</h1><p class="lede">The discount policy is the profit problem</p></div></div>
+<div class="wrap case"><div class="main"><h2>What I found</h2><ol><li><strong>The company makes 12.5% on $2.30 million.</strong> Lines sold at a discount above 20% are 16% of sales and lose $135k.</li><li><strong>Bad regions are discount regions.</strong> Central earns 7.9% against 14.9% in the West. On lines sold without a discount, Central earns 31% and the West 27%.</li><li><strong>Deep discounts do not buy bigger orders.</strong> Quantity per line is 3.9 units at deep discount and 3.8 at full price.</li><li><strong>A 20% cap pays even if every one of those sales walks away.</strong> Losing them all adds $135k, because today they lose money. Any that stay are a bonus.</li></ol>
+<h2>What I would do</h2><p class="do">Cap discounts at 20% in the four states that lose the most, for one quarter, and measure what happens to volume. If half the affected orders are lost, the model still shows about $177k more profit over the four years.</p><h2>The evidence</h2>
+<figure><img src="../img/12-bands.png" width="672" height="364" alt="Everything above a 20% discount loses money" loading=lazy></figure>
+<figure><img src="../img/12-subcats.png" width="733" height="502" alt="Tables and Bookcases are fixable: the losses come from deep discounts" loading=lazy></figure>
+<figure><img src="../img/12-regions.png" width="744" height="374" alt="Regions look alike once discounts are removed" loading=lazy></figure>
+<figure><img src="../img/12-cap.png" width="664" height="357" alt="The cap helps at every level of customer loss" loading=lazy></figure>
+</div>
+<aside aria-label="Project details"><dl><dt>Written for</dt><dd>A CFO asking why sales grow and margin does not</dd><dt>Data</dt><dd>Tableau Sample Superstore, 9,994 order lines, 2014 to 2017</dd><dt>Tools</dt><dd>Python, scenario model</dd></dl>
+<a class="btn p" href="https://github.com/edusatyaki/data-analytics-portfolio/blob/main/notebooks/12-superstore-discount-profit.ipynb">Read the notebook</a><a class="btn s" href="https://github.com/edusatyaki/DataAnalyticsProjrectIdeas">Get the data</a></aside></div>
+<div class="wrap"><nav class="next" aria-label="More projects"><a href="11-pro-kabaddi-what-wins.html">&larr; Pro Kabaddi League</a><a href="13-credit-risk-model-genai.html">Credit risk model &rarr;</a></nav></div>
+</main>
+<footer><div class="wrap"><h2>See the work, or say hello</h2>
+<div class="btns"><a class="btn p" href="https://www.linkedin.com/in/satyaki-das-25593714a">LinkedIn</a><a class="btn s" href="https://github.com/edusatyaki/data-analytics-portfolio">GitHub</a><a class="btn s" href="https://www.kaggle.com/satyakidas07">Kaggle</a></div>
+<p class="note">Satyaki Das, Kolkata. Every figure on this site is computed in the linked notebooks. Data sources and licences are listed on each project.</p></div></footer>
+</body>
+</html>

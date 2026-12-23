@@ -1,0 +1,187 @@
+#%% md
+# Credit Risk: a model that decides, and a writer that is not allowed to
+
+**Data:** 32,581 loans, 12 fields (Kaggle, `credit_risk_dataset.csv`)
+**Reader:** a credit risk team that wants automated first decisions and clear letters to applicants
+
+### What I found
+
+1. **Boosting predicts default well: AUC {{auc_full:.3f}}, or {{auc_clean:.3f}} without the lender's own grade and rate.** I recommend the second model, because grade and rate already contain a human's opinion of the applicant.
+2. **Affordability has a cliff.** Default is {{lti_low:.0f}}% when the loan is 20% to 30% of income and {{lti_high:.0f}}% when it is 30% to 40%.
+3. **The usual 0.50 cut-off is wrong for lending.** If a missed default costs five times a rejected good customer, the best cut-off is {{cut:.2f}}, and expected cost falls {{save:.0f}}%.
+4. **There is a fairness gap to close.** Age is not in the model, yet good borrowers of different age groups are wrongly declined at rates {{fair_gap:.1f}} points apart.
+5. **Generated letters need tests, like code.** Every letter is checked against the model's own reasons, its numbers and a list of banned topics. The template writer passed {{pass_n}} of {{pass_N}}, and the checks caught all {{caught}} letters I corrupted on purpose.
+
+### What I would do
+
+Use the model without grade and rate for a three-way decision (approve, review, decline), and let a language model improve wording only behind these checks.
+#%% py
+SETUP
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
+from sklearn.model_selection import StratifiedKFold, cross_val_predict, cross_val_score, train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+#%% py
+raw = pd.read_csv(src("13_Credit_Risk_Modelling/data/credit_risk_dataset.csv"))
+print("Age above 100:", (raw.person_age > 100).sum(), "| employed more than 60 years:", (raw.person_emp_length > 60).sum())
+audit(raw)
+#%% md
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** Estimate the probability of default for a new applicant, choose a decision rule that reflects cost, and explain each decision in plain words.
+
+| Decision | Reason |
+|---|---|
+| Drop exact duplicates and impossible ages or tenures | Entry errors |
+| Impute missing values inside the pipeline | Fitting an imputer on all rows would leak test data into training |
+| Split before any modelling | The test set is used once |
+| Build one model without grade and rate | They are the lender's judgement, made after seeing the applicant |
+#%% py
+d = raw.drop_duplicates(); d = d[(d.person_age <= 100) & ~(d.person_emp_length > 60)].reset_index(drop=True)
+d["emp_missing"] = d.person_emp_length.isna().astype(int); d.to_csv("credit_clean.csv", index=False)
+print(len(raw), "->", len(d), "rows | default rate", round(d.loan_status.mean() * 100, 1), "%")
+M.update(n=len(d), rate=d.loan_status.mean() * 100)
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### Affordability, not income alone
+#%% py fig=cliff
+b = pd.cut(d.loan_percent_income, [-.01, .1, .15, .2, .25, .3, .35, .4, 1], labels=["≤10%", "10-15", "15-20", "20-25", "25-30", "30-35", "35-40", ">40%"]); g = d.groupby(b, observed=True).loan_status.agg(["mean", "size"])
+x = d.loan_percent_income; M.update(lti_low=d[(x > .2) & (x <= .3)].loan_status.mean() * 100, lti_high=d[(x > .3) & (x <= .4)].loan_status.mean() * 100)
+fig, ax = plt.subplots(figsize=(9, 4)); ax.bar(g.index.astype(str), g["mean"] * 100, color=[GREY] * 5 + [BLUE] * 3); ax.grid(axis="x", visible=False)
+for i, (m, n) in enumerate(zip(g["mean"], g["size"])): ax.text(i, m * 100 + 1.5, f"{m:.0%}", ha="center", fontweight="bold"); ax.text(i, 1.5, f"n={n:,}", ha="center", fontsize=8, color="white" if i > 4 else INK)
+ax.set(title="Default jumps once the loan passes 30% of income", xlabel="Loan as a share of yearly income", ylabel="Default rate (%)", ylim=(0, 90)); plt.show()
+#%% md
+### Which fields carry information?
+
+Information value is the scorecard standard: below 0.02 is useless, above 0.3 is strong.
+#%% py
+def iv(c):
+    v = d[c]; v = pd.qcut(v, 8, duplicates="drop").astype(str) if pd.api.types.is_numeric_dtype(v) and v.nunique() > 10 else v.astype(str)
+    t = pd.crosstab(v, d.loan_status) + .5; p = t / t.sum(); return ((p[0] - p[1]) * np.log(p[0] / p[1])).sum()
+feat = [c for c in raw.columns if c != "loan_status"]; pd.Series({c: iv(c) for c in feat}).sort_values(ascending=False).round(3).to_frame("information value").T
+#%% md
+### Two models, with and without the lender's opinion
+#%% py
+cat = ["person_home_ownership", "loan_intent", "cb_person_default_on_file"]; num = ["person_income", "person_emp_length", "loan_amnt", "loan_percent_income", "cb_person_cred_hist_length", "emp_missing"]
+tr, te = train_test_split(d, test_size=.2, stratify=d.loan_status, random_state=42); y, yt = tr.loan_status, te.loan_status
+def pipe(kind, extra_num=(), extra_cat=()):
+    n, c = num + list(extra_num), cat + list(extra_cat)
+    if kind == "lr": return make_pipeline(ColumnTransformer([("n", make_pipeline(SimpleImputer(strategy="median"), StandardScaler()), n), ("c", OneHotEncoder(handle_unknown="ignore"), c)]), LogisticRegression(max_iter=2000))
+    return make_pipeline(ColumnTransformer([("n", "passthrough", n), ("c", OneHotEncoder(handle_unknown="ignore", sparse_output=False), c)]), HistGradientBoostingClassifier(random_state=0, learning_rate=.06, max_iter=250, min_samples_leaf=40))
+cv = StratifiedKFold(5, shuffle=True, random_state=0); X = {"with": (("loan_int_rate",), ("loan_grade",)), "without": ((), ())}; rows, fit = [], {}
+for k in ("lr", "gb"):
+    for w, ex in X.items():
+        m = pipe(k, *ex); s = cross_val_score(m, tr, y, cv=cv, scoring="roc_auc"); m.fit(tr, y); p = m.predict_proba(te)[:, 1]; fit[k, w] = m
+        rows.append(({"lr": "Logistic regression", "gb": "Gradient boosting"}[k], w + " grade and rate", s.mean(), s.std(), roc_auc_score(yt, p), average_precision_score(yt, p), brier_score_loss(yt, p)))
+R = pd.DataFrame(rows, columns=["model", "features", "CV AUC", "CV sd", "test AUC", "test PR-AUC", "Brier"]); M.update(auc_full=R.iloc[2, 4], auc_clean=R.iloc[3, 4], auc_lr=R.iloc[1, 4], cv_sd=R.iloc[3, 3], brier=R.iloc[3, 6])
+model = fit["gb", "without"]; R.round(3)
+#%% md
+Age is not among the features. It adds almost nothing, and leaving it out avoids a decision based on it.
+
+### Can the probabilities be trusted?
+#%% py fig=calibration
+p = model.predict_proba(te)[:, 1]; q = pd.qcut(p, 10, duplicates="drop"); c = pd.DataFrame({"p": p, "y": yt.values}).groupby(q, observed=True).mean(); M["cal_gap"] = (c.p - c.y).abs().mean() * 100
+fig, ax = plt.subplots(figsize=(5.4, 4.6)); ax.plot([0, 1], [0, 1], color=GREY, ls="--"); ax.plot(c.p, c.y, color=BLUE, marker="o", lw=2); ax.set(title="Predicted risk matches what happened", xlabel="Predicted probability of default", ylabel="Actual default rate"); plt.show()
+print(f"Average gap per tenth of applicants: {M['cal_gap']:.1f} points")
+#%% md
+### Choosing the cut-off by cost
+
+I pick the cut-off on cross-validated training predictions, then report the result on the untouched test set. The 5 to 1 cost ratio is an assumption, so I show others too.
+#%% py fig=cost
+oof = cross_val_predict(pipe("gb"), tr, y, cv=cv, method="predict_proba")[:, 1]; T = np.linspace(.02, .9, 89)
+cost = lambda pr, yy, t, r: (r * ((pr < t) & (yy == 1)).sum() + ((pr >= t) & (yy == 0)).sum()) / len(yy)
+fig, ax = plt.subplots(figsize=(8.5, 4)); out = []
+for r, col in ((3, GREY), (5, BLUE), (10, INK)):
+    v = np.array([cost(oof, y, t, r) for t in T]); t = T[v.argmin()]; ax.plot(T, v, color=col, lw=2.2, label=f"missed default costs {r}x"); ax.scatter(t, v.min(), color=col, zorder=3)
+    out.append({"cost ratio": f"{r} to 1", "best cut-off": t, "test cost at best": cost(p, yt, t, r), "test cost at 0.50": cost(p, yt, .5, r), "defaults caught %": (p >= t)[yt == 1].mean() * 100, "good customers rejected %": (p >= t)[yt == 0].mean() * 100})
+o = pd.DataFrame(out).set_index("cost ratio"); M.update(cut=o.iloc[1, 0], save=(1 - o.iloc[1, 1] / o.iloc[1, 2]) * 100, caught_def=o.iloc[1, 3], rej=o.iloc[1, 4])
+ax.legend(frameon=False); ax.set(title="The right cut-off depends on what a mistake costs", xlabel="Decline above this probability", ylabel="Expected cost per applicant"); plt.show(); o.round(3)
+#%% md
+### Fairness by age
+
+Age is not used, but other fields could stand in for it. I compare approval rates, and the share of *good* borrowers who are wrongly declined.
+#%% py
+a = pd.cut(te.person_age, [0, 25, 35, 100], labels=["25 or under", "26 to 35", "over 35"]); z = pd.DataFrame({"age": a, "approved": p < M["cut"], "good": yt == 0})
+fr = pd.DataFrame({"applicants": z.groupby("age", observed=True).size(), "approved %": z.groupby("age", observed=True).approved.mean() * 100, "good borrowers declined %": 100 - z[z.good].groupby("age", observed=True).approved.mean() * 100}); M["fair_gap"] = fr.iloc[:, 2].max() - fr.iloc[:, 2].min()
+ct = pd.crosstab(z[z.good].age, z[z.good].approved); chi, pv, *_ = stats.chi2_contingency(ct); record("Good borrowers are declined equally often at every age", "Chi-square", pv, f"gap of {M['fair_gap']:.1f} points", "No evidence of a gap" if pv > .05 else "A gap exists. Review before launch"); fr.round(1)
+#%% md
+### Reasons for each decision
+
+For each applicant I replace one field at a time with its typical value and see how much the predicted risk drops. The fields that move it most are the reasons. It is simpler than SHAP, needs no extra library and is easy to defend to an auditor.
+#%% py
+label = {"person_home_ownership": "housing status", "loan_intent": "purpose of the loan", "cb_person_default_on_file": "past default on file", "person_income": "yearly income", "person_emp_length": "time in current job",
+         "loan_amnt": "loan amount", "loan_percent_income": "loan size compared with income", "cb_person_cred_hist_length": "length of credit history"}
+ref = {c: (tr[c].mode()[0] if c in cat else tr[c].median()) for c in label}
+def reasons(rows, top=3):
+    base = model.predict_proba(rows)[:, 1]; E = {}
+    for c in label:
+        alt = rows.copy(); alt[c] = ref[c]; E[c] = base - model.predict_proba(alt)[:, 1]
+    E = pd.DataFrame(E, index=rows.index); return pd.Series(base, index=rows.index), E.apply(lambda r: [c for c in r.sort_values(ascending=False).index if r[c] > .01][:top], axis=1)
+decl = te[p >= M["cut"]]; pd_, why = reasons(decl); why = why[why.str.len() > 0]; print(len(why), "of", len(decl), "declined applicants have at least one clear reason")
+rs = why.explode().map(label).value_counts(normalize=True).mul(100).round(1); rs.to_frame("share of all reasons given %").T
+#%% md
+### The writer and its guard
+
+The model decides. The writer turns the decision into a letter. The guard reads the letter and rejects it if it names a reason the model did not give, changes a number, or touches a banned topic.
+#%% py
+import re
+BANNED = r"\b(age|aged|old|young|gender|male|female|religion|caste|marital|married|race)\b"
+def facts(i): return {"probability": f"{min(pd_[i], .99):.0%}", "amount": f"${decl.loan_amnt[i]:,.0f}", "reasons": [label[c] for c in why[i]]}
+def template_writer(f):
+    return (f"Thank you for applying for a loan of {f['amount']}. We are unable to approve it today. Our model estimates a {f['probability']} chance that the loan would not be repaid. "
+            f"The main factors were: {', '.join(f['reasons'])}. You can ask for a person to review this decision.")
+def guard(text, f):
+    e, low = [], text.lower()
+    e += [f"invented reason: {v}" for v in label.values() if v in low and v not in f["reasons"]]
+    e += [f"missing reason: {v}" for v in f["reasons"] if v not in low]
+    e += [f"unknown number: {n}" for n in re.findall(r"\$?\d[\d,.]*\d%?|\d+%", text) if n not in (f["probability"], f["amount"])]
+    e += ["missing probability"] * (f["probability"] not in text) + ["banned topic"] * bool(re.search(BANNED, low)); return e
+ids = why.sample(200, random_state=1).index; good = [guard(template_writer(facts(i)), facts(i)) for i in ids]
+def corrupt(t, f, k):
+    if k == 0: return t.replace("The main factors were:", "The main factors were: " + next(v for v in label.values() if v not in f["reasons"]) + ",")
+    if k == 1: return t.replace(f["probability"], f"{int(f['probability'][:-1]) - 1}%")
+    if k == 2: return t + " Applicants of your age often face this."
+    return t.replace(f["reasons"][0], "other matters")
+bad = [guard(corrupt(template_writer(facts(i)), facts(i), n % 4), facts(i)) for n, i in enumerate(ids)]
+M.update(pass_n=sum(not g for g in good), pass_N=len(good), caught=sum(bool(b) for b in bad), bad_N=len(bad)); assert M["caught"] == len(bad)
+print(f"Template letters passing: {M['pass_n']} of {len(good)} | corrupted letters caught: {M['caught']} of {len(bad)}\n"); print(template_writer(facts(ids[0])))
+#%% md
+### Plugging in a language model
+
+The function below sends the same facts to Claude for friendlier wording and falls back to the template whenever the guard objects or no key is set. **No API call was made in this notebook**, so I make no claim about how often a language model would pass.
+#%% py
+def llm_writer(f, model_id="claude-haiku-5-5"):
+    import os
+    if not os.environ.get("ANTHROPIC_API_KEY"): return template_writer(f), "template (no key)"
+    import anthropic
+    rules = ("Rewrite the letter in warm, plain English under 90 words. Keep every reason phrase, the probability and the amount exactly as written. "
+             "Add no other reason, number or personal characteristic. Return only the letter.")
+    r = anthropic.Anthropic().messages.create(model=model_id, max_tokens=400, system=rules, messages=[{"role": "user", "content": template_writer(f)}])
+    t = "".join(b.text for b in r.content if b.type == "text"); return (t, "language model") if not guard(t, f) else (template_writer(f), "template (guard rejected the draft)")
+letter, source = llm_writer(facts(ids[1])); print(source, "\n\n" + letter)
+#%% py
+pd.DataFrame(TESTS)
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+pd.Series({"Loans": f"{len(d):,}", "Default rate %": round(M["rate"], 1), "Recommended model AUC": round(M["auc_clean"], 3), "Calibration gap (points)": round(M["cal_gap"], 1), "Cut-off at 5 to 1": round(M["cut"], 2),
+           "Defaults caught %": round(M["caught_def"], 1), "Good customers declined %": round(M["rej"], 1)}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Deploy the model without grade and rate.** At the 5 to 1 cut-off it catches {{caught_def:.0f}}% of defaults and turns away {{rej:.0f}}% of good customers, so send the borderline band to a person instead of declining it.
+2. **Add an affordability check at 30% of income.** It is simple, easy to explain and matches the data.
+3. **Get the real cost ratio from finance** before fixing a cut-off. It moves the decision more than any tuning would.
+4. **Review the age gap before launch.** Younger applicants have lower incomes and shorter histories, and the model passes that on.
+5. **Keep the guard in the release pipeline** and log every rejected draft.
+
+**Limits.** There are no dates, so I could not test on later loans, which is the test that matters most in credit. Rejected applicants are not in the data. The one-field-at-a-time reasons can understate fields that act together, such as income and loan size.

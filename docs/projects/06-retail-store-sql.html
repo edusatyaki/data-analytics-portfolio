@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retail Store Analytics in SQL | Satyaki Das</title>
+<meta name="description" content="Revenue has been flat for three years, and a VIP programme will not fix it.">
+<link rel="canonical" href="https://edusatyaki.github.io/data-analytics-portfolio/projects/06-retail-store-sql.html">
+<meta property="og:title" content="Retail Store Analytics in SQL | Satyaki Das"><meta property="og:description" content="Revenue has been flat for three years, and a VIP programme will not fix it.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://edusatyaki.github.io/data-analytics-portfolio/projects/06-retail-store-sql.html"><meta property="og:image" content="https://edusatyaki.github.io/data-analytics-portfolio/img/06-growth.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B0C0E'/%3E%3Cpath d='M8 24v-7M16 24V8M24 24V13' stroke='%235FA8FF' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400..700&display=swap">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap"><a class="name" href="../index.html">Satyaki Das</a>
+<nav aria-label="Main"><a href="../index.html#projects">Projects</a><a href="../index.html#method">Method</a><a href="../index.html#about">About</a></nav></div></header>
+<main id="main">
+<div class="phead"><div class="wrap"><a class="back" href="../index.html#projects">&larr; All projects</a><h1>Retail Store Analytics in SQL</h1><p class="lede">Three flat years and what sits underneath</p></div></div>
+<div class="wrap case"><div class="main"><h2>What I found</h2><ol><li><strong>Revenue has not grown.</strong> Net sales were 14.7M in 2011, 15.9M in 2012 and 15.7M in 2013. January 2011 is almost empty in the data, so even the small 2012 rise is overstated.</li><li><strong>e-Shop brings in 41% of net revenue</strong>, about twice any other channel. The three other channels together are still larger, so "go fully digital" would be the wrong reading.</li><li><strong>Returns cost 10.7% of gross sales</strong> and look much the same everywhere. Categories differ by 2.5 points at most, which is borderline noise (p = 0.05), and channels do not differ at all.</li><li><strong>Customers behave alike.</strong> The top fifth of customers bring 41% of revenue, far from the usual 80/20 pattern, so a VIP programme has little to work with.</li></ol>
+<h2>What I would do</h2><p class="do">Aim for a second and third purchase across the whole base instead of a VIP tier, and treat the returns problem as a process issue, not a category issue.</p><h2>The evidence</h2>
+<figure><img src="../img/06-growth.png" width="695" height="349" alt="Net revenue has stayed flat since the data settles in 2011" loading=lazy></figure>
+<figure><img src="../img/06-channels.png" width="973" height="309" alt="e-Shop wins on number of orders. The ticket size is the same everywhere" loading=lazy></figure>
+<figure><img src="../img/06-rfm.png" width="792" height="363" alt="A group of good customers has gone quiet" loading=lazy></figure>
+</div>
+<aside aria-label="Project details"><dl><dt>Written for</dt><dd>A retail head who wants to restart growth</dd><dt>Data</dt><dd>Retail case study, 3 tables, 23,053 transaction lines, January 2011 to February 2014</dd><dt>Tools</dt><dd>SQL, DuckDB</dd></dl>
+<a class="btn p" href="https://github.com/edusatyaki/data-analytics-portfolio/blob/main/notebooks/06-retail-store-sql.ipynb">Read the notebook</a><a class="btn s" href="https://github.com/edusatyaki/DataAnalyticsProjrectIdeas">Get the data</a></aside></div>
+<div class="wrap"><nav class="next" aria-label="More projects"><a href="05-olist-delivery-satisfaction.html">&larr; Olist delivery and reviews</a><a href="07-olist-growth-retention-sql.html">Olist growth and retention &rarr;</a></nav></div>
+</main>
+<footer><div class="wrap"><h2>See the work, or say hello</h2>
+<div class="btns"><a class="btn p" href="https://www.linkedin.com/in/satyaki-das-25593714a">LinkedIn</a><a class="btn s" href="https://github.com/edusatyaki/data-analytics-portfolio">GitHub</a><a class="btn s" href="https://www.kaggle.com/satyakidas07">Kaggle</a></div>
+<p class="note">Satyaki Das, Kolkata. Every figure on this site is computed in the linked notebooks. Data sources and licences are listed on each project.</p></div></footer>
+</body>
+</html>

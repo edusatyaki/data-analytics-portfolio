@@ -1,0 +1,123 @@
+#%% md
+# Pro Kabaddi League: what actually wins matches
+
+**Data:** kabaddiPy, 1,064 matches over 10 seasons (2014 to March 2024) with player and team statistics
+**Reader:** a franchise that has to decide where to spend at the auction
+
+### What I found
+
+1. **Tackling separates good teams from bad ones more than raiding does.** One standard deviation more tackle success goes with {{b_tackle:.0f}} extra points of win rate, against {{b_raid:.0f}} for raid success.
+2. **Last season is a real but weak guide to the next.** A team's win rate correlates {{r_next:.2f}} from one season to the next, so it explains about {{r2_next:.0f}}% of the difference between teams.
+3. **A good record in close games carries over even less** (r = {{r_close:.2f}}, about {{r2_close:.0f}}% explained). With {{close:.0f}}% of matches decided by three points or fewer, close results say little about how good a side is.
+4. **I find no sign of a home advantage.** Home teams won {{home:.0f}}% of decided matches at their own city.
+
+### What I would do
+
+Move auction money towards proven defenders, build a third scorer because the top two provide {{top2:.0f}}% of points, and expect any team at the top of the table to slip back towards the middle.
+#%% py
+SETUP
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+#%% py
+P = "11_Pro_Kabaddi_League/data/"
+k = pd.read_csv(src(P + "pkl_matches_s1_s10.csv"), parse_dates=["match_date"]); pm = pd.read_csv(src(P + "pkl_player_match_points.csv")); ag = pd.read_csv(src(P + "PKL_AggregatedTeamStats.csv"))
+print("Matches repeated across seasons:", k.drop(columns=["season", "game_id"]).duplicated().sum(), "| players:", pm.shape, "| team seasons:", ag.shape)
+audit(k)
+#%% py
+names = sorted(set(k.team_1) | set(k.team_2)); print(len(names), "team names for 12 franchises:", names); print(k.venue.nunique(), "spellings of the venues, for example:", list(k.venue.dropna().unique()[:3]))
+#%% md
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** Do raids or tackles go with winning, how stable is team quality, and is there a home edge?
+
+Teams were renamed and venues are spelled many ways. Both must be fixed before any grouping.
+#%% py
+def team(s):
+    s = str(s).replace(" K.C.", "").replace("U.P. Yoddhas", "U.P. Yoddha").strip(); return s
+for c in ("team_1", "team_2", "winner"): k[c] = k[c].map(team)
+for x, c in ((pm, "team"), (ag, "team_name")): x[c] = x[c].map(team)
+city_keys = {"Mumbai": ["mumbai", "nsci"], "Delhi": ["delhi", "thyagaraj"], "Kolkata": ["kolkata", "netaji"], "Bengaluru": ["bengaluru", "bangalore", "kanteerava", "sheraton"], "Jaipur": ["jaipur", "sawai"], "Patna": ["patna", "patliputra"],
+             "Pune": ["pune", "balewadi", "shiv chhatrapati"], "Hyderabad": ["hyderabad", "gachibowli"], "Visakhapatnam": ["visakhapatnam", "vizag", "rajiv gandhi indoor"], "Ahmedabad": ["ahmedabad", "eka arena", "transstadia"], "Chennai": ["chennai", "nehru indoor"],
+             "Panchkula": ["panchkula", "tau devi"], "Noida": ["noida"], "Lucknow": ["lucknow", "babu banarasi"], "Sonipat": ["sonipat", "motilal"], "Nagpur": ["nagpur", "mankapur"], "Ranchi": ["ranchi", "harivansh"], "Kochi": ["kochi"]}
+def city(v):
+    v = str(v).lower(); return next((c for c, ks in city_keys.items() if any(q in v for q in ks)), None)
+k["city"] = k.venue.map(city); print("Venues not mapped to a city:", k[k.city.isna()].venue.unique())
+won = np.where(k.score_1 > k.score_2, k.team_1, np.where(k.score_2 > k.score_1, k.team_2, "Tie")); assert (won == k.winner).all()
+assert k[["team_1", "team_2"]].stack().nunique() == 12
+k["total"] = k.score_1 + k.score_2; k["close"] = k.margin <= 3
+a = k.rename(columns={"team_1": "team", "team_2": "opp", "score_1": "pf", "score_2": "pa"}); b = k.rename(columns={"team_2": "team", "team_1": "opp", "score_2": "pf", "score_1": "pa"})
+L = pd.concat([a, b])[["season", "game_id", "team", "opp", "pf", "pa", "winner", "close", "city"]]; L["win"] = L.winner == L.team; L["tie"] = L.winner == "Tie"; L.to_csv("pkl_team_matches.csv", index=False)
+M.update(n=len(k), close=k.close.mean() * 100, ties=(k.winner == "Tie").mean() * 100)
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### Has the game changed?
+#%% py fig=scoring
+s = k.groupby("season").agg(total=("total", "mean"), se=("total", "sem"), close=("close", "mean")); e, l = k[k.season <= 4].total, k[k.season >= 5].total
+p = stats.ttest_ind(e, l, equal_var=False).pvalue; dd = (l.mean() - e.mean()) / np.sqrt((e.var() + l.var()) / 2); record("Scoring is the same before and after the season 5 expansion", "Welch t-test", p, f"+{l.mean() - e.mean():.1f} points, d = {dd:.2f}", "Reject. Scoring rose"); M["score_up"] = l.mean() - e.mean()
+fig, ax = plt.subplots(figsize=(9, 3.8)); ax.errorbar(s.index, s.total, yerr=1.96 * s.se, color=BLUE, marker="o", lw=2.5, capsize=3); ax.axvline(4.5, color=INK, lw=1, ls="--"); ax.text(4.6, 57.2, "league grows from 8 to 12 teams", fontsize=9, color="#5B6271")
+ax.set(title="Matches have become higher scoring", xlabel="Season", ylabel="Points per match, both teams", xticks=range(1, 11), ylim=(55, 76)); plt.show()
+#%% md
+### Raiding or tackling?
+
+Tackle and raid success rates exist for seasons where both are recorded. I standardise them within each season, so that a change in league-wide style does not leak in, and put both in one regression.
+#%% py fig=skills
+wr = L.groupby(["season", "team"]).agg(win=("win", "mean"), m=("win", "size"), pf=("pf", "mean"), pa=("pa", "mean")).reset_index(); wr["win"] *= 100
+g = ag[ag.season.astype(str) != "all"].copy(); g["season"] = g.season.astype(int)
+j = wr.merge(g, left_on=["season", "team"], right_on=["season", "team_name"]); T, R = "team-successful-tackle-percent_value", "team-successful-raid-percent_value"; j = j.dropna(subset=[T, R]).copy()
+for c, n in ((T, "tackle"), (R, "raid")): j[n] = j.groupby("season")[c].transform(lambda x: (x - x.mean()) / x.std())
+import statsmodels.formula.api as smf
+r = smf.ols("win ~ tackle + raid", j).fit(cov_type="cluster", cov_kwds={"groups": j.team.astype("category").cat.codes}); ci = r.conf_int()
+M.update(b_tackle=r.params["tackle"], b_raid=r.params["raid"], r2=r.rsquared, n_ts=len(j), seasons=f"{j.season.min()} to {j.season.max()}"); dif = r.t_test("tackle = raid"); M["dif_p"] = float(np.squeeze(dif.pvalue))
+record("Tackle success is unrelated to win rate", f"Regression, {len(j)} team seasons, clustered by team", r.pvalues["tackle"], f"+{r.params['tackle']:.1f} pp per SD ({ci.loc['tackle', 0]:.1f} to {ci.loc['tackle', 1]:.1f})", "Reject")
+record("Raid success is unrelated to win rate", "Same regression", r.pvalues["raid"], f"+{r.params['raid']:.1f} pp per SD ({ci.loc['raid', 0]:.1f} to {ci.loc['raid', 1]:.1f})", "Reject" if r.pvalues["raid"] < .05 else "Not clear")
+record("Tackling and raiding matter equally", "Wald test", M["dif_p"], f"gap {r.params['tackle'] - r.params['raid']:.1f} pp", "Tackling matters more" if M["dif_p"] < .05 else "Direction favours tackling, gap not proven")
+fig, ax = plt.subplots(1, 2, figsize=(10.5, 4), sharey=True)
+for x, n, c in ((ax[0], "tackle", BLUE), (ax[1], "raid", GREY)):
+    x.scatter(j[n], j.win, color=c, alpha=.8, edgecolor="white", s=45); z = np.polyfit(j[n], j.win, 1); xs = np.array([-2.2, 2.2]); x.plot(xs, np.polyval(z, xs), color=INK, lw=1.5); x.set_xlabel(f"{n.title()} success rate against season average (SD)"); x.text(.03, .95, f"r = {j[n].corr(j.win):.2f}", transform=x.transAxes, va="top", fontweight="bold")
+ax[0].set_ylabel("Win rate (%)"); ax[0].set_title("Tackle success tracks winning"); ax[1].set_title("Raid success does so less"); plt.tight_layout(); plt.show()
+#%% md
+A caution: tackles and wins happen in the same matches, so this shows what winning looks like. It does not prove that buying a defender causes wins.
+
+### Does anything carry over to next season?
+#%% py fig=carry
+def carry(t, col, need=0):
+    x = t.pivot(index="team", columns="season", values=col); return pd.DataFrame([(a, x.loc[a, s], x.loc[a, s + 1]) for a in x.index for s in range(1, 10) if s in x and s + 1 in x], columns=["team", "now", "next"]).dropna()
+c1 = carry(wr, "win"); cl = L[L.close & ~L.tie].groupby(["season", "team"]).win.agg(["mean", "size"]).reset_index(); cl = cl[cl["size"] >= 3]; c2 = carry(cl, "mean")
+for c, n, key in ((c1, "Win rate this season says nothing about the next", "r_next"), (c2, "Record in close games does not carry over", "r_close")):
+    rr, p = stats.pearsonr(c.now, c.next); M[key] = rr; M["r2" + key[1:]] = rr ** 2 * 100; z = np.arctanh(rr); w = 1.96 / np.sqrt(len(c) - 3); record(n, f"Pearson (n={len(c)})", p, f"r = {rr:.2f} ({np.tanh(z - w):.2f} to {np.tanh(z + w):.2f})", "Weak carry-over" if p < .05 else "No evidence of carry-over")
+fig, ax = plt.subplots(figsize=(6.2, 4.8)); ax.scatter(c1.now, c1.next, color=BLUE, alpha=.7, edgecolor="white", s=45); ax.plot([10, 80], [10, 80], color=GREY, ls="--", lw=1); z = np.polyfit(c1.now, c1.next, 1); xs = np.array([10, 80]); ax.plot(xs, np.polyval(z, xs), color=INK, lw=1.5)
+ax.set(title="A good season is a weak promise of another", xlabel="Win rate this season (%)", ylabel="Win rate next season (%)"); plt.show()
+#%% md
+### Home advantage
+
+A match counts as a home game when one team, and only one, plays in its own city.
+#%% py
+home = {"U Mumba": "Mumbai", "Dabang Delhi": "Delhi", "Bengal Warriors": "Kolkata", "Bengaluru Bulls": "Bengaluru", "Jaipur Pink Panthers": "Jaipur", "Patna Pirates": "Patna", "Puneri Paltan": "Pune", "Gujarat Giants": "Ahmedabad", "Tamil Thalaivas": "Chennai", "Haryana Steelers": "Panchkula", "U.P. Yoddha": "Noida"}
+tt = L[L.season != 8].copy(); tt["home"] = tt.team.map(home) == tt.city; tt["home"] |= (tt.team == "Telugu Titans") & tt.city.isin(["Hyderabad", "Visakhapatnam"]); tt["home"] |= (tt.team == "U.P. Yoddha") & (tt.city == "Lucknow"); tt["home"] |= (tt.team == "Haryana Steelers") & (tt.city == "Sonipat")
+h = tt[tt.home & ~tt.tie]; bt = stats.binomtest(int(h.win.sum()), len(h)); ci2 = bt.proportion_ci(); M.update(home=h.win.mean() * 100, home_n=len(h))
+record("Home teams win half their decided matches", f"Binomial (n={len(h)})", bt.pvalue, f"{h.win.mean():.1%} ({ci2.low:.0%} to {ci2.high:.0%})", "No home advantage" if bt.pvalue > .05 else "Differs from half"); print("Season 8 is left out because every match was in one bio-bubble venue"); h.groupby("team").win.agg(["mean", "size"]).round(2).T
+#%% md
+### How much do teams depend on their stars?
+#%% py fig=stars
+t2 = pm.groupby(["season", "game_id", "team"]).points.agg(lambda x: x.nlargest(2).sum() / x.sum() * 100 if x.sum() else np.nan); M["top2"] = t2.mean()
+pl = pm.groupby("player_id").agg(name=("player_name", "first"), points=("points", "sum"), games=("points", "size")); pl["per match"] = pl.points / pl.games; tp = pl.sort_values("points").tail(10); M.update(star=tp.name.iloc[-1], star_pts=int(tp.points.iloc[-1]))
+fig, ax = plt.subplots(figsize=(8.5, 4.2)); ax.barh(tp.name, tp.points, color=[GREY] * 9 + [BLUE]); ax.grid(axis="y", visible=False)
+for i, (p1, q1) in enumerate(zip(tp.points, tp["per match"])): ax.text(p1 + 10, i, f"{p1:,.0f}  ({q1:.1f} a match)", va="center", fontsize=9)
+ax.set(title=f"{tp.name.iloc[-1]} leads the all-time list", xlabel="Total points, seasons 1 to 10", xlim=(0, tp.points.max() * 1.25)); plt.show()
+pd.DataFrame(TESTS)
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+at = L.groupby("team").agg(matches=("win", "size"), win_pct=("win", lambda x: x.mean() * 100), scored=("pf", "mean"), conceded=("pa", "mean")).sort_values("win_pct", ascending=False); M.update(best=at.index[0], best_w=at.win_pct.iloc[0], worst=at.index[-1], worst_w=at.win_pct.iloc[-1]); at.round(1)
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Pay for tackle success rate, not tackle volume.** Together with raid success it explains {{r2:.0%}} of the variation in win rate.
+2. **Build a third scorer.** Losing one of two raiders who bring {{top2:.0f}}% of points is a season-level risk.
+3. **Judge a coach over several seasons.** Most of what separates two seasons is not explained by the first one.
+4. **Rehearse close finishes, but do not pay for "clutch" records.** They barely repeat, and the small link that exists may only be good teams being good.
+
+**Limits.** Success rates are available for {{n_ts}} team seasons only (seasons {{seasons}}), and squads change at every auction, which is one reason results do not carry over. The link between tackling and winning is not proof of cause.

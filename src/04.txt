@@ -1,0 +1,150 @@
+#%% md
+# IT Spend Variance: the overspend that was really a missed savings target
+
+**Data:** Microsoft IT Spend sample, 166,216 ledger lines for 2014, star schema with 7 lookups. Data © obviEnce (www.obvience.com)
+**Reader:** a CIO who has to explain the year to the CFO
+
+### What I found
+
+1. **The report says IT overspent by ${{var:.0f}}M ({{var_pct:.1f}}%), and that Infrastructure is {{infra_pct:.0f}}% over plan.** Both statements are true and both mislead.
+2. **The plan contains ${{sav:.0f}}M of negative spend.** It sits in one cost element, "Administrative Other", and no actuals were ever booked against it. It looks like a savings target that nobody was assigned. Compare real cost lines only and IT finished ${{like:.0f}}M *under* plan ({{like_pct:.1f}}%), with Infrastructure {{infra_like:+.0f}}%.
+3. **The alarming ${{wheeler_a:.0f}}M credit balance under one VP is a transfer.** ${{adj_out:.0f}}M left that cost centre as adjustments and the same amount landed in three others, so the net effect is zero.
+4. **The most accurate forecast was mostly hindsight.** LE2 already contains actuals for {{le2_known}} of 12 months. On the months it had to predict, it missed by {{le2_fwd:.0f}}% a month.
+
+### What I would do
+
+Ask who owned the ${{sav:.0f}}M savings target, before asking Infrastructure to cut anything. Then look at December, which is a real spike.
+
+#%% py
+SETUP
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+#%% py
+P = "04_IT_Department_Dashboard/data/"
+T = {n: pd.read_csv(src(P + f"{n}.csv")) for n in ("Fact", "Scenario", "IT_Area", "Cost_Element", "Country_Region", "Business_Area", "Department", "Date")}
+for n, t in T.items(): print(f"{n:15s} {t.shape[0]:>7,} rows {t.shape[1]} cols | nulls {t.isna().sum().sum()} | duplicates {t.duplicated().sum()}")
+audit(T["Fact"])
+#%% py
+v = T["Fact"].merge(T["Scenario"], on="Scenario ID").merge(T["Cost_Element"], on="Cost Element ID")
+neg = v.assign(neg=v.Value.clip(upper=0) / 1e6, pos=v.Value.clip(lower=0) / 1e6).pivot_table(index="Cost Element Group", columns="Scenario", values="neg", aggfunc="sum")
+print("Negative postings by cost group, $M"); neg.round(1)
+#%% md
+No duplicates and no nulls, but there is a lot of negative money. Credits are normal in a ledger. An entire cost group that is negative in the plan and empty in the actuals is not, so I follow that line through the analysis.
+#%% md
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** Where did actual spend leave the plan, who owns it, and could it have been seen coming?
+
+The joins must neither lose nor multiply rows, so I assert that.
+#%% py
+f = T["Fact"]
+x = f.merge(T["Scenario"][["Scenario", "Scenario ID"]], on="Scenario ID", validate="m:1").merge(T["IT_Area"], on="IT Sub Area ID", validate="m:1") \
+     .merge(T["Cost_Element"], on="Cost Element ID", validate="m:1").merge(T["Country_Region"], on="Country/Region ID", validate="m:1") \
+     .merge(T["Business_Area"], on="Business Area ID", validate="m:1").merge(T["Department"], on="Department", validate="m:1")
+assert len(x) == len(f) and np.isclose(x.Value.sum(), f.Value.sum())
+x["Date"] = pd.to_datetime(x.Date); x["M$"] = x.Value / 1e6
+x["Placeholder"] = x["Cost Element Group"] == "Administrative"
+tot = x.groupby("Scenario")["M$"].sum()
+print("Never add scenarios together. Each one is a full version of the year ($M):", tot.round(1).to_dict())
+ap = x[x.Scenario.isin(["Actual", "Plan"])]
+def var(cols, data=ap):
+    t = data.pivot_table(index=cols, columns="Scenario", values="M$", aggfunc="sum", fill_value=0)
+    t["Var"] = t.Actual - t.Plan; t["Var%"] = t.Var / t.Plan.abs().replace(0, np.nan) * 100
+    return t.sort_values("Var")
+V = tot.Actual - tot.Plan
+M.update(act=tot.Actual, plan=tot.Plan, var=V, var_pct=V / tot.Plan * 100)
+x.groupby(["Scenario", "IT Area"])["M$"].sum().unstack().to_csv("it_spend_summary.csv")
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### From plan to actual, area by area
+#%% py fig=bridge
+ar = var("IT Area"); M["infra"] = ar.loc["Infrastructure", "Var"]; M["rest"] = -(V - M["infra"]); M["infra_pct"] = ar.loc["Infrastructure", "Var%"]
+steps = [("Plan", 0, tot.Plan, INK)]; run = tot.Plan
+for k, r in ar.iterrows(): steps.append((k, run, r.Var, RED if r.Var > 0 else GREEN)); run += r.Var
+steps.append(("Actual", 0, tot.Actual, INK))
+fig, ax = plt.subplots(figsize=(9.5, 4.4))
+for i, (k, b0, h, c) in enumerate(steps):
+    ax.bar(i, h, bottom=b0, color=c, width=.62); ax.text(i, max(b0, b0 + h) + 3, f"{h:+.0f}" if 0 < i < len(steps) - 1 else f"{h:.0f}", ha="center", fontsize=9.5)
+ax.set_xticks(range(len(steps)), [s[0] for s in steps]); ax.set(ylim=(740, 890), ylabel="$ million (axis starts at 740)", title="As reported, Infrastructure explains all of the overspend"); ax.grid(axis="x", visible=False); plt.show()
+ar.round(1)
+#%% md
+Infrastructure is {{infra_pct:.0f}}% over plan. Before anyone writes that in a CFO brief, look at what the plan was made of.
+#%% py fig=placeholder
+real = ap[~ap.Placeholder]; rt = real.groupby("Scenario")["M$"].sum()
+sav = -ap[ap.Placeholder & (ap.Scenario == "Plan")]["M$"].sum()
+like = var("IT Area", real)
+M.update(sav=sav, like=-(rt.Actual - rt.Plan), like_pct=-(rt.Actual / rt.Plan - 1) * 100, infra_like=like.loc["Infrastructure", "Var%"], infra_plan=like.loc["Infrastructure", "Plan"])
+own = ap[ap.Placeholder & (ap.Scenario == "Plan")].groupby("IT Area")["M$"].sum(); M["sav_infra"] = -own["Infrastructure"]
+print("Actuals booked against the placeholder:", round(ap[ap.Placeholder & (ap.Scenario == "Actual")]["M$"].sum(), 3), "| negative plan by area:", own.round(1).to_dict())
+order = like.index; i = np.arange(len(order))
+fig, ax = plt.subplots(figsize=(9, 4)); a1, a2 = ar.loc[order, "Var%"], like["Var%"]
+ax.barh(i + .2, a1, .38, color=GREY, label="As reported"); ax.barh(i - .2, a2, .38, color=BLUE, label="Real cost lines only"); ax.axvline(0, color=INK, lw=.8)
+for k in i:
+    for y, v in ((k + .2, a1.iloc[k]), (k - .2, a2.iloc[k])): ax.text(v + (.8 if v >= 0 else -.8), y, f"{v:+.1f}%", va="center", ha="left" if v >= 0 else "right", fontsize=9)
+ax.set_yticks(i, order); ax.set(title="Without the placeholder, Infrastructure is close to plan", xlabel="Actual against plan (%)", xlim=(-20, 58)); ax.legend(frameon=False, loc="lower right"); ax.grid(axis="y", visible=False); plt.show()
+#%% md
+### The credit balance under one VP
+#%% py
+vp = var("VP"); who = vp.Actual.idxmin(); w = vp.loc[who]
+adj = ap[(ap["Cost element name"] == "Adjustments") & (ap["IT Sub Area"] == "Core Infrastructure") & (ap.Scenario == "Actual")].groupby("VP")["M$"].sum()
+adj = adj[adj.abs() > .1].sort_values()
+M.update(wheeler_a=-w.Actual, wheeler_p=w.Plan, adj_out=-adj.min(), adj_net=abs(adj.sum()), vp_n=len(vp), vp_over=int((vp.Var > 0.05).sum()))
+assert abs(adj.sum()) < .05
+print(f"{who}: actual {w.Actual:.1f}M against plan {w.Plan:.1f}M\nAdjustments inside Core Infrastructure ($M):")
+adj.round(1).to_frame("Actual").T.assign(Net=round(adj.sum(), 1))
+#%% md
+The four entries cancel. Any ranking of VPs by variance is therefore wrong for these four people until the transfers are reversed out, and I do not publish one.
+
+#%% md
+### When it happened
+#%% py fig=months
+mo = var("Date").sort_index(); M["dec"] = mo.Var.iloc[-1]; M["dec_share"] = M["dec"] / V * 100; M["dec_pct"] = mo["Var%"].iloc[-1]; M["jan_pct"] = mo["Var%"].iloc[0]
+fig, ax = plt.subplots(figsize=(9, 3.8)); lab = [f"{i:%b}" for i in mo.index]
+ax.bar(lab, mo.Var, color=[RED if v > 0 else GREEN for v in mo.Var]); ax.axhline(0, color=INK, lw=.8); ax.grid(axis="x", visible=False)
+ax.set(title="Slow start, expensive December", ylabel="Actual minus plan, $ million"); plt.show()
+de = var(["Cost Element Group"], ap[ap.Date.dt.month == 12]); de.tail(3).round(1)
+#%% md
+### Were the forecasts any good?
+
+A latest estimate usually replaces past months with actuals. I check how many months of each estimate are simply the actual figure, then score only the months that were really forecast.
+#%% py fig=forecast
+mm = x[~x.Placeholder].pivot_table(index="Date", columns="Scenario", values="M$", aggfunc="sum")
+cell = x[~x.Placeholder].pivot_table(index=["IT Area", "Date"], columns="Scenario", values="M$", aggfunc="sum", fill_value=0)
+wape = lambda c, k: (c[k] - c.Actual).abs().sum() / c.Actual.abs().sum() * 100
+rows = []
+for k in ("Plan", "LE1", "LE3", "LE2"):
+    same = ((mm[k] / mm.Actual - 1).abs() < .01) if k != "Plan" else mm.Actual < 0
+    known = int(same.cumprod().sum()); fut = cell[cell.index.get_level_values("Date").isin(mm.index[known:])]
+    rows.append((k, known, wape(cell, k), wape(fut, k)))
+fa = pd.DataFrame(rows, columns=["Estimate", "Months already actual", "Miss, all months %", "Miss, forecast months only %"]).set_index("Estimate")
+M.update(le2_known=int(fa.loc["LE2"].iloc[0]), le2_all=fa.loc["LE2"].iloc[1], le2_fwd=fa.loc["LE2"].iloc[2], le3_known=int(fa.loc["LE3"].iloc[0]), le1_known=int(fa.loc["LE1"].iloc[0]), plan_fwd=fa.loc["Plan"].iloc[2])
+fig, ax = plt.subplots(figsize=(8.5, 4)); i = np.arange(4)
+ax.bar(i - .2, fa.iloc[:, 1], .38, color=GREY, label="All 12 months"); ax.bar(i + .2, fa.iloc[:, 2], .38, color=BLUE, label="Only the months it had to predict")
+for k in i: ax.text(k - .2, fa.iloc[k, 1] + .3, f"{fa.iloc[k, 1]:.0f}%", ha="center", fontsize=9); ax.text(k + .2, fa.iloc[k, 2] + .3, f"{fa.iloc[k, 2]:.0f}%", ha="center", fontsize=9)
+ax.set_xticks(i, [f"{e}\n{n} months of actuals" for e, n in zip(fa.index, fa.iloc[:, 0])]); ax.legend(frameon=False, loc="upper right"); ax.set(title="LE2 looks accurate because most of it had already happened", ylabel="Average miss by area and month (%)", ylim=(0, 32)); ax.grid(axis="x", visible=False); plt.show()
+fa.round(1)
+#%% md
+### Did the typical department miss its plan?
+#%% py
+d = var("Department", real); t, p = stats.wilcoxon(d.Var[d.Var != 0])
+M["dept_over"] = (d.Var > 0).mean() * 100
+record("The typical department is on plan", f"Wilcoxon signed-rank (n={len(d)})", p, f"median variance ${d.Var.median() * 1e3:,.0f}k", "No sign of a general overspend" if p > .05 or d.Var.median() <= 0 else "Typical department is slightly over")
+pd.DataFrame(TESTS)
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+pd.Series({"Actual $M": round(tot.Actual, 1), "Plan as reported $M": round(tot.Plan, 1), "Variance as reported $M": round(V, 1), "Savings placeholder in plan $M": round(-sav, 1),
+           "Variance on real cost lines $M": round(-M["like"], 1), "December variance %": round(M["dec_pct"]), "LE2 miss on forecast months %": round(M["le2_fwd"], 1)}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Give the ${{sav:.0f}}M savings target an owner, or take it out of the plan.** ${{sav_infra:.0f}}M of it is parked in Infrastructure, which is why that area looks so bad.
+2. **Report variance on real cost lines beside the official number.** The CFO should see both and the bridge between them.
+3. **Net out internal transfers before ranking anyone.**
+4. **Find out what happened in December.** It ran {{dec_pct:.0f}}% over plan and no estimate saw it coming.
+5. **Score forecasts only on months they had to predict.**
+
+**Limits.** This is a sample dataset with one year of actuals, so I cannot tell whether December is a yearly habit. Reading the negative plan line as a savings target is my interpretation. The ledger only shows that it exists and that nothing was booked against it.

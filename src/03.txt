@@ -1,0 +1,147 @@
+#%% md
+# India CPI Inflation: what is behind the rise from the 2025 low
+
+**Data:** MoSPI consumer price index via IndiaInflation.com, January 2013 to August 2026, base 2024 = 100
+**Reader:** a finance team that has to put an inflation number into next year's contracts
+
+### What I found
+
+1. **Headline inflation is {{latest:.1f}}%, up from a low of {{low:.2f}}% in October 2025.** That is inside the Reserve Bank's 2% to 6% band.
+2. **Much of the rise is arithmetic.** Prices barely moved in the year to October 2025, so today is compared with an unusually low base. Of the {{rise:.1f}} point rise since then, {{base_part:.1f}} points come from those weak months dropping out of the comparison. Only {{new_part:.1f}} come from new months running above their usual pace.
+3. **Food is where the uncertainty is.** The typical food item swings {{food_vol:.1f}} points a month in its inflation rate, against {{nonfood_vol:.1f}} for everything else.
+4. **Precious metals distort one category.** Personal care reads {{pc:.0f}}% mainly because gold and silver jewellery sit inside it.
+
+### What I would do
+
+Plan on about {{plan:.0f}}% and put escalation clauses on food-linked and precious-metal inputs instead of padding the whole budget.
+#%% py
+SETUP
+#%% md
+## Phase 1: Inspect the raw data (steps 1 to 8)
+
+Each file starts with a comment line, so the header is on row two.
+#%% py
+P = "03_India_CPI_Inflation/data/"
+nat, cat, sta, itm = (pd.read_csv(src(P + f"cpi-{x}.csv"), skiprows=1) for x in ("national", "categories", "states", "items"))
+for n, x in (("categories", cat), ("states", sta), ("items", itm)): print(n, x.shape, "| missing inflation:", x.inflation_rate.isna().sum())
+audit(nat)
+#%% md
+The missing inflation values are structural. A yearly rate needs an index from twelve months earlier, and the new base-2024 categories have no 2024 history published here. I leave them blank.
+
+## Phase 2: Clean and prepare (steps 9 to 17)
+
+**Problem statement.** What is inflation now, how much of the recent move is new pressure, and which inputs need protection in a contract?
+#%% py
+for x in (nat, cat, sta, itm): x["date"] = pd.to_datetime(dict(year=x.year, month=x.month, day=1))
+nat = nat.sort_values("date").set_index("date")
+assert len(nat) == 164 and (nat.index == pd.date_range("2013-01-01", periods=164, freq="MS")).all()
+nat["yoy"] = (nat.combined_index / nat.combined_index.shift(12) - 1) * 100
+diff = (nat.yoy - nat.combined_inflation).abs()
+print("2024 average index:", round(nat.loc["2024", "combined_index"].mean(), 2), "| largest gap between my rate and the published one:", round(diff.max(), 3))
+sta["state"] = sta.state.str.strip().replace({"NCT of Delhi": "Delhi"})
+cat["short"] = cat.category.str.split(",").str[0].str.slice(0, 34)
+nat.reset_index().to_csv("cpi_clean.csv", index=False)
+#%% md
+## Phase 3: Analyse (steps 18 to 21)
+
+### Twelve years against the target band
+#%% py fig=trend
+s = nat.combined_inflation.dropna()
+M.update(latest=s.iloc[-1], low=s.min(), peak=s.max(), above=int((s > 6).sum()), below=int((s < 2).sum()), months=len(s))
+fig, ax = plt.subplots(figsize=(10, 4.4))
+ax.axhspan(2, 6, color="#EAF3FF"); ax.axhline(4, color=GREY, lw=1, ls="--")
+ax.plot(s.index, s, color=BLUE, lw=2)
+ax.text(pd.Timestamp("2014-02-01"), 2.15, "RBI band, 2% to 6%", fontsize=9, color="#5B6271")
+ax.annotate(f"{s.min():.2f}%\n{s.idxmin():%b %Y}", (s.idxmin(), s.min()), xytext=(-62, -2), textcoords="offset points", fontsize=9)
+ax.annotate(f"{s.iloc[-1]:.1f}%", (s.index[-1], s.iloc[-1]), xytext=(6, -3), textcoords="offset points", fontsize=9, fontweight="bold")
+ax.set(title="Inflation is back near target after touching zero in 2025", ylabel="Year-on-year CPI inflation (%)"); plt.show()
+print(f"{(s > 6).sum()} of {len(s)} months above 6%, {(s < 2).sum()} below 2%")
+nat.groupby("year").combined_inflation.agg(["mean", "min", "max"]).dropna().round(1).T
+#%% md
+### New pressure or a low base?
+
+The yearly rate is the sum of the last twelve monthly changes (in logs). When it moves, either a new month came in high or an old month dropped out low. I split the rise since October 2025 into those two parts.
+#%% py fig=base
+lm = np.log(nat.combined_index).diff() * 100
+start, end = pd.Timestamp("2025-10-01"), nat.index[-1]
+new = lm[(lm.index > start) & (lm.index <= end)]
+old = lm[(lm.index > start - pd.DateOffset(years=1)) & (lm.index <= end - pd.DateOffset(years=1))]
+tot = new.sum() - old.sum()
+rise = s.iloc[-1] - s[start]
+normal = lm.loc["2014":"2019"].groupby(lm.loc["2014":"2019"].index.month).mean()     # usual change for each calendar month
+norm = sum(normal[i.month] for i in new.index)
+M.update(rise=rise, new_part=(new.sum() - norm) / tot * rise, base_part=(norm - old.sum()) / tot * rise)
+print(f"Rise {rise:.2f} points = {M['base_part']:.2f} from weak months dropping out + {M['new_part']:.2f} from new months running above the 2014-19 seasonal norm")
+fig, ax = plt.subplots(figsize=(9, 4)); x = np.arange(len(new))
+ax.bar(x - .2, old.values, .38, color=GREY, label="Same month a year earlier (dropping out)"); ax.bar(x + .2, new.values, .38, color=BLUE, label="New month (coming in)")
+ax.axhline(0, color=INK, lw=.8); ax.set_xticks(x, [f"{i:%b}" for i in new.index]); ax.legend(frameon=False); ax.grid(axis="x", visible=False)
+ax.set(title="Which months pushed the yearly rate up", ylabel="Monthly price change (%)"); plt.show()
+#%% md
+### Where the pressure sits: categories and items
+#%% py fig=categories
+c = cat[(cat.date == end) & (cat.sector == "Combined")].sort_values("inflation_rate")
+M["pc"] = c[c.category.str.contains("Personal care")].inflation_rate.iloc[0]
+fig, ax = plt.subplots(figsize=(9, 4.8))
+ax.barh(c.short, c.inflation_rate, color=[BLUE if v > M["latest"] else GREY for v in c.inflation_rate]); ax.axvline(M["latest"], color=INK, lw=1)
+for i, v in enumerate(c.inflation_rate): ax.text(v + .15, i, f"{v:.1f}", va="center", fontsize=9)
+ax.set(title="Few categories run hotter than the headline", xlabel=f"Year-on-year inflation, {end:%B %Y} (%). Line = headline"); ax.grid(axis="y", visible=False); plt.show()
+it = itm[itm.date == end].sort_values("inflation_rate")
+pd.concat([it.tail(6)[::-1], it.head(4)])[["item", "category", "inflation_rate"]]
+#%% md
+### How unstable are food prices?
+#%% py
+i26 = itm[itm.inflation_rate.notna()]
+vol = i26.groupby(["item", "category"]).inflation_rate.std().dropna().reset_index(name="sd")
+food = vol.category.str.contains("Food", case=False) & ~vol.category.str.contains("Restaurant", case=False)
+f, nf = vol[food].sd, vol[~food].sd
+M.update(food_vol=f.median(), nonfood_vol=nf.median(), n_items=len(vol))
+u, p = stats.mannwhitneyu(f, nf)
+record("Food items are as volatile as other items", "Mann-Whitney on item standard deviations", p, f"P(food > other) = {u / len(f) / len(nf):.2f}", "Reject. Food swings far more")
+print(vol[food].category.unique(), len(f), len(nf)); vol.sort_values("sd", ascending=False).head(6).round(1)
+#%% md
+### States, and rural against urban
+#%% py
+ls = sta[(sta.date == end) & (sta.sector == "Combined")].dropna(subset=["inflation_rate"]).sort_values("inflation_rate")
+M.update(state_hi=ls.state.iloc[-1], state_hi_v=ls.inflation_rate.iloc[-1], state_lo=ls.state.iloc[0], state_lo_v=ls.inflation_rate.iloc[0], n6=int((ls.inflation_rate > 6).sum()))
+print("Highest:", ls.tail(4)[::-1].set_index("state").inflation_rate.to_dict(), "\nLowest:", ls.head(4).set_index("state").inflation_rate.to_dict())
+gap = (nat.rural_inflation - nat.urban_inflation).dropna()
+# months overlap heavily, so a plain t-test overstates the evidence; use a block bootstrap of 12-month blocks
+rng = np.random.default_rng(0); g = gap.values; L = 12
+bs = [np.concatenate([g[k:k + L] for k in rng.integers(0, len(g) - L + 1, len(g) // L + 1)])[:len(g)].mean() for _ in range(4000)]
+lo, hi = np.percentile(bs, [2.5, 97.5]); M.update(gap=gap.mean(), gap_lo=lo, gap_hi=hi)
+record("Rural inflation = urban inflation", "12-month block bootstrap", 2 * min(np.mean(np.array(bs) <= 0), np.mean(np.array(bs) >= 0)), f"{gap.mean():+.2f} pp (95% CI {lo:+.2f} to {hi:+.2f})", "No reliable long-run gap" if lo < 0 < hi else "Rural higher")
+pd.DataFrame(TESTS)
+#%% md
+### What next year could look like
+
+Not a forecast. I roll the index forward under three simple assumptions about monthly price change and read off the yearly rate.
+#%% py fig=scenarios
+last = lm.iloc[-12:].mean()
+seas = normal - normal.mean()
+sc = {"Prices rise at the 4% target pace": np.log(1.04) * 100 / 12, "Last 12 months repeat": last, "Pace of 2020 to 2022": lm.loc["2020":"2022"].mean()}
+fig, ax = plt.subplots(figsize=(9, 4.2)); ax.plot(s.loc["2024":].index, s.loc["2024":], color=INK, lw=2)
+out = {}
+for (k, m), col in zip(sc.items(), (GREEN, BLUE, RED)):
+    ix = np.log(nat.combined_index).copy()
+    for h in range(1, 13):
+        d1 = end + pd.DateOffset(months=h); ix[d1] = ix.iloc[-1] + (m + seas[d1.month]) / 100
+    y = ((np.exp(ix - ix.shift(12)) - 1) * 100).iloc[-13:]; out[k] = y.iloc[1:].mean()
+    ax.plot(y.index, y, color=col, lw=2, ls="--", label=f"{k}: averages {out[k]:.1f}%")
+M["plan"] = out["Last 12 months repeat"]
+ax.axhspan(2, 6, color="#EAF3FF", zorder=0); ax.legend(frameon=False, loc="upper left"); ax.set(title="Even a repeat of the last year keeps inflation inside the band", ylabel="Inflation (%)", ylim=(0, 10)); plt.show()
+#%% md
+## Phase 4: Report (steps 22 and 23)
+#%% py
+pd.Series({"Headline inflation %": round(M["latest"], 2), "Rural %": nat.rural_inflation.iloc[-1], "Urban %": nat.urban_inflation.iloc[-1], "Months above 6% since 2014": M["above"],
+           "States above 6%": M["n6"], "Highest state": f"{M['state_hi']} {M['state_hi_v']}%", "Lowest state": f"{M['state_lo']} {M['state_lo_v']}%"}).to_frame("KPI")
+#%% md
+## Conclusion
+
+**Recommendations**
+
+1. **Use about {{plan:.0f}}% as the planning rate**, which is what a repeat of the last twelve months produces.
+2. **Protect specific inputs.** Link food and precious-metal contracts to their own index. A blanket margin overpays on stable items.
+3. **Read the yearly rate with its base.** A rising headline after a near-zero year is expected and does not prove prices are accelerating.
+4. **Watch {{state_hi}} ({{state_hi_v:.1f}}%).** Only {{n6}} states or territories are above 6%.
+
+**Limits.** Category weights are not in these files, so I cannot say how many points each category adds to the headline. Item history starts in 2025, which makes the volatility comparison short. The scenarios are arithmetic, not a model of the economy.
