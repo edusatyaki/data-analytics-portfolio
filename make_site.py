@@ -42,6 +42,7 @@ def inline(t):
 def summary(path):
     nb = json.loads(Path(path).read_text())
     md = "".join(next(c for c in nb["cells"] if c["cell_type"] == "markdown")["source"])
+    md = md.replace("\\$", "$").replace("  \n", "\n")
     title = re.match(r"# (.+)", md)[1]
     meta = dict(re.findall(r"\*\*(\w+):\*\* (.+)", md.split("###")[0]))
     found = [inline(x) for x in re.findall(r"^\d\. (.+)$", md, re.M)]
