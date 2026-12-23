@@ -4,7 +4,7 @@ matplotlib
 seaborn
 scipy
 statsmodels
-scikit-learn
+scikit-learn  # project 13 was built with 1.6.1 and pandas 2.2.3, the versions on Kaggle
 duckdb
 openpyxl
 nbformat

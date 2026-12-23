@@ -36,10 +36,10 @@ o.order_status.value_counts().to_frame().T
 Items and reviews both repeat per order. Joining them directly would count some orders several times, so I roll each table up to one row per order first.
 #%% py
 rv["review_answer_timestamp"] = pd.to_datetime(rv.review_answer_timestamp)
-r1 = rv.sort_values("review_answer_timestamp").drop_duplicates("order_id", keep="last")[["order_id", "review_score"]]
+r1 = rv.sort_values(["review_answer_timestamp", "review_id"]).drop_duplicates("order_id", keep="last")[["order_id", "review_score"]]
 it = it.merge(pr[["product_id", "product_category_name"]], on="product_id", how="left").merge(tr, on="product_category_name", how="left").merge(se[["seller_id", "seller_state"]], on="seller_id", how="left")
 it["cat"] = it.product_category_name_english.fillna("unknown")
-i1 = it.sort_values("price", ascending=False).groupby("order_id").agg(price=("price", "sum"), freight=("freight_value", "sum"), items=("order_item_id", "size"), sellers=("seller_id", "nunique"),
+i1 = it.sort_values(["price", "order_item_id"], ascending=[False, True]).groupby("order_id").agg(price=("price", "sum"), freight=("freight_value", "sum"), items=("order_item_id", "size"), sellers=("seller_id", "nunique"),
                                       cat=("cat", "first"), seller_state=("seller_state", "first"), seller_id=("seller_id", "first"))
 d = o[o.order_status == "delivered"].dropna(subset=ts[2:4]).merge(cu, on="customer_id").merge(i1, on="order_id").merge(r1, on="order_id")
 day = pd.Timedelta(days=1)

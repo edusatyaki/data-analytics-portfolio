@@ -6,19 +6,19 @@ Thirteen analysis projects by Satyaki Das. Each one starts with a decision someo
 
 | # | Project | Main finding | Tools | Run it |
 |---|---|---|---|---|
-| 01 | [India air quality](notebooks/01-india-air-quality.ipynb) | Which cities need action first, and how much of the national improvement is real. | Python, statistical tests |  |
-| 02 | [US hospital admissions](notebooks/02-us-healthcare-admissions.ipynb) | Nothing explains the bill, and 4,966 hidden duplicates nearly created a false finding. | Python, statistical tests |  |
-| 03 | [India CPI inflation](notebooks/03-india-cpi-inflation.ipynb) | Most of the rise since October 2025 comes from last year's low base. | Python, time series |  |
-| 04 | [IT spend variance](notebooks/04-it-spend-variance.ipynb) | The 48% Infrastructure overspend was a savings target nobody owned. | Python, variance analysis |  |
-| 05 | [Olist delivery and reviews](notebooks/05-olist-delivery-satisfaction.ipynb) | Late orders get bad reviews 62% of the time. The carrier leg is where the days go. | Python, logistic regression |  |
-| 06 | [Retail store in SQL](notebooks/06-retail-store-sql.ipynb) | Revenue has been flat for three years, and a VIP programme will not fix it. | SQL, DuckDB |  |
-| 07 | [Olist growth and retention](notebooks/07-olist-growth-retention-sql.ipynb) | Sales grew 2.4 times while only 3.1% of customers ever came back. | SQL, cohort analysis |  |
-| 08 | [COVID-19 in waves](notebooks/08-covid-19-waves.ipynb) | The wave with the most cases was not the one with the most deaths. | Python, time series |  |
-| 09 | [PhonePe digital payments](notebooks/09-phonepe-digital-payments.ipynb) | Payments are up 29% in number and down 7% in size. | Python, market analysis |  |
-| 10 | [Loan default segments](notebooks/10-loan-default-segments.ipynb) | Five yes-or-no questions separate a 4% default rate from a 52% one. | Python, segmentation |  |
-| 11 | [Pro Kabaddi League](notebooks/11-pro-kabaddi-what-wins.ipynb) | Tackling goes with winning more than raiding does. | Python, regression |  |
-| 12 | [Superstore profit](notebooks/12-superstore-discount-profit.ipynb) | Discounts above 20% lose $135k, and a cap pays even if those sales vanish. | Python, scenario model |  |
-| 13 | [Credit risk model](notebooks/13-credit-risk-model-genai.ipynb) | A default model with a cost-based cut-off, and tested letters to applicants. | Python, scikit-learn, LLM checks |  |
+| 01 | [India air quality](notebooks/01-india-air-quality.ipynb) | Which cities need action first, and how much of the national improvement is real. | Python, statistical tests | [Kaggle](https://www.kaggle.com/code/satyakidas07/india-air-quality-which-cities-need-action-first) |
+| 02 | [US hospital admissions](notebooks/02-us-healthcare-admissions.ipynb) | Nothing explains the bill, and 4,966 hidden duplicates nearly created a false finding. | Python, statistical tests | [Kaggle](https://www.kaggle.com/code/satyakidas07/us-hospital-admissions-an-honest-no-difference) |
+| 03 | [India CPI inflation](notebooks/03-india-cpi-inflation.ipynb) | Most of the rise since October 2025 comes from last year's low base. | Python, time series | [Kaggle](https://www.kaggle.com/code/satyakidas07/india-cpi-inflation-what-is-behind-the-rise) |
+| 04 | [IT spend variance](notebooks/04-it-spend-variance.ipynb) | The 48% Infrastructure overspend was a savings target nobody owned. | Python, variance analysis | [Kaggle](https://www.kaggle.com/code/satyakidas07/it-spend-variance-the-missed-savings-target) |
+| 05 | [Olist delivery and reviews](notebooks/05-olist-delivery-satisfaction.ipynb) | Late orders get bad reviews 62% of the time. The carrier leg is where the days go. | Python, logistic regression | [Kaggle](https://www.kaggle.com/code/satyakidas07/olist-what-a-late-parcel-does-to-a-review) |
+| 06 | [Retail store in SQL](notebooks/06-retail-store-sql.ipynb) | Revenue has been flat for three years, and a VIP programme will not fix it. | SQL, DuckDB | [Kaggle](https://www.kaggle.com/code/satyakidas07/retail-store-analytics-in-sql-three-flat-years) |
+| 07 | [Olist growth and retention](notebooks/07-olist-growth-retention-sql.ipynb) | Sales grew 2.4 times while only 3.1% of customers ever came back. | SQL, cohort analysis | [Kaggle](https://www.kaggle.com/code/satyakidas07/olist-growth-and-retention-in-sql) |
+| 08 | [COVID-19 in waves](notebooks/08-covid-19-waves.ipynb) | The wave with the most cases was not the one with the most deaths. | Python, time series | [Kaggle](https://www.kaggle.com/code/satyakidas07/covid-19-waves-deadliest-was-not-the-biggest) |
+| 09 | [PhonePe digital payments](notebooks/09-phonepe-digital-payments.ipynb) | Payments are up 29% in number and down 7% in size. | Python, market analysis | [Kaggle](https://www.kaggle.com/code/satyakidas07/phonepe-payments-growth-slows-tickets-shrink) |
+| 10 | [Loan default segments](notebooks/10-loan-default-segments.ipynb) | Five yes-or-no questions separate a 4% default rate from a 52% one. | Python, segmentation | [Kaggle](https://www.kaggle.com/code/satyakidas07/loan-default-a-five-question-rule) |
+| 11 | [Pro Kabaddi League](notebooks/11-pro-kabaddi-what-wins.ipynb) | Tackling goes with winning more than raiding does. | Python, regression | [Kaggle](https://www.kaggle.com/code/satyakidas07/pro-kabaddi-league-what-actually-wins-matches) |
+| 12 | [Superstore profit](notebooks/12-superstore-discount-profit.ipynb) | Discounts above 20% lose $135k, and a cap pays even if those sales vanish. | Python, scenario model | [Kaggle](https://www.kaggle.com/code/satyakidas07/superstore-the-discount-policy-is-the-problem) |
+| 13 | [Credit risk model](notebooks/13-credit-risk-model-genai.ipynb) | A default model with a cost-based cut-off, and tested letters to applicants. | Python, scikit-learn, LLM checks | [Kaggle](https://www.kaggle.com/code/satyakidas07/credit-risk-a-model-that-decides-tested-letters) |
 
 ## How the notebooks are built
 
