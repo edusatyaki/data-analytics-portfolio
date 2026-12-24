@@ -46,5 +46,5 @@
   ["stylish", "Stylish"],
   ["vampire", "Vampire"]
  ],
- "github": {"olist-dataset-analysis": "notebooks/more/olist-full-analysis.ipynb"}
+ "github": {}
 }

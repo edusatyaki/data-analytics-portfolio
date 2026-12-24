@@ -26,7 +26,7 @@ Thirteen analysis projects by Satyaki Das. Each one starts with a decision someo
 |---|---|---|
 | [City bus trips](https://www.kaggle.com/code/satyakidas07/cityflo-data-analysis) | Cleans 3,258 raw trip records. Only 58% of bookings end in an on-time trip. | Python, hypothesis tests |
 | [Indian retail orders](https://www.kaggle.com/code/satyakidas07/retail-sales-dataset-analysis) | Electronics brings in the most revenue. Beauty earns the best margin. | Python, hypothesis tests |
-| [Olist marketplace, end to end](notebooks/more/olist-full-analysis.ipynb) | The top 10% of sellers earn two thirds of the revenue, and 97% of customers bought only once. | Python, segmentation, forecasting |
+| [Olist marketplace, end to end](https://www.kaggle.com/code/satyakidas07/olist-dataset-analysis) | The top 10% of sellers earn two thirds of the revenue, and 97% of customers bought only once. | Python, segmentation, forecasting |
 | [One to five variables](https://www.kaggle.com/code/satyakidas07/data-analysis-univariate-bivariate-multivarite) | Every chart type for one, two and up to five variables, on 3,203 orders. Machines and bookcases lose money. | Python, visual EDA |
 | [Employee attendance](https://www.kaggle.com/code/satyakidas07/vagu-labs-data-analysis) | 55,374 daily records. Half of them are on-time arrivals, and office staff arrive later than those at home. | Python, hypothesis tests |
 | [RAG, step by step](https://www.kaggle.com/code/satyakidas07/rag-step-by-step-files-metadata-and-questions) | Answers questions from uploaded files with sources, and says so when the answer is not there. | Python, LangChain, ChromaDB |
