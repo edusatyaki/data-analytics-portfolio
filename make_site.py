@@ -118,13 +118,15 @@ for i, n in enumerate(keys):
 
 rows = "".join(f'<div class="claim"><p class="was">{a}</p><p class="is">{b}</p><a href="projects/{Path(nbs[n]).stem}.html">See the check</a></div>' for a, b, n in WRONG)
 chips = "".join(f'<button type="button" data-f="{k}" aria-pressed="{"true" if k == "all" else "false"}">{v}</button>' for k, v in FILTERS)
+def link(slug):  # a notebook listed under "github" in kaggle_profile.json opens the repo copy, not Kaggle
+    return f'{REPO}/blob/main/{KP["github"][slug]}' if slug in KP["github"] else f"{KURL}/code/satyakidas07/{slug}"
 def size(f):
     if f.endswith(".svg"): return tuple(int(x) for x in re.search(r'viewBox="0 0 (\d+) (\d+)"', (ROOT / "docs/img" / f).read_text()).groups())
     return Image.open(ROOT / "docs/img" / f).size
 kcards = ""
 for slug, name, line, tools, votes, f, alt in KP["notebooks"]:
     w, h = size(f)
-    kcards += f'<a class="card" href="{KURL}/code/satyakidas07/{slug}"><div class="pic"><img src="img/{f}" width="{w}" height="{h}" alt="{html.escape(alt, quote=True)}" loading=lazy></div><div class="body"><h3>{name}</h3><p>{html.escape(line)}</p><p class="tags">{tools}. {votes} upvotes</p></div></a>\n'
+    kcards += f'<a class="card" href="{link(slug)}"><div class="pic"><img src="img/{f}" width="{w}" height="{h}" alt="{html.escape(alt, quote=True)}" loading=lazy></div><div class="body"><h3>{name}</h3><p>{html.escape(line)}</p><p class="tags">{tools}. {"Notebook on GitHub" if slug in KP["github"] else f"{votes} upvotes"}</p></div></a>\n'
 drows = "".join(f'<tr><th scope="row"><a href="{KURL}/datasets/satyakidas07/{slug}">{name}</a><span>{html.escape(line)}</span></th><td>{dl:,}</td><td>{v}</td></tr>' for slug, name, line, dl, v in KP["datasets"])
 downloads = sum(d[3] for d in KP["datasets"]); nd = len(KP["datasets"]); nb_ = len(KP["badges"])
 badges = "".join(f'<li><img src="img/badges/{f}.svg" width="72" height="72" alt="" loading=lazy><span>{name}</span></li>' for f, name in KP["badges"])
@@ -136,7 +138,7 @@ home = f"""<div class="hero"><div class="wrap"><p class="kicker">Data analytics 
 <div class="claim claimhead"><span>The first reading</span><span>After checking</span></div><div class="claims">{rows}</div></div></section>
 <section class="block tint" id="projects"><div class="wrap"><h2>Projects</h2><p class="sub">Each one has a short write-up here and a full notebook with the code, tests and limits.</p>
 <div class="filters" role="group" aria-label="Filter projects">{chips}</div><div class="grid" aria-live="polite">{cards}</div></div></section>
-<section class="block" id="kaggle"><div class="wrap"><h2>More work on Kaggle</h2><p class="sub">Earlier notebooks and the datasets I publish for people learning to clean and analyse data. Several use simulated data made for practice.</p>
+<section class="block" id="kaggle"><div class="wrap"><h2>More notebooks and datasets</h2><p class="sub">Earlier notebooks and the datasets I publish for people learning to clean and analyse data. Several use simulated data made for practice.</p>
 <div class="grid kgrid">{kcards}</div>
 <h3 class="minor">Datasets I publish</h3><p class="sub">{nd} public datasets, downloaded {downloads:,} times as of {KP["as_of"]}. The Retail Sales Dataset earned a Kaggle bronze medal.</p>
 <table class="data"><thead><tr><th scope="col">Dataset</th><th scope="col">Downloads</th><th scope="col">Upvotes</th></tr></thead><tbody>{drows}</tbody></table>

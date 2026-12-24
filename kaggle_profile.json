@@ -3,6 +3,7 @@
  "notebooks": [
   ["cityflo-data-analysis", "City bus trips", "Cleans 3,258 raw trip records. Only 58% of bookings end in an on-time trip.", "Python, hypothesis tests", 16, "kaggle-cityflo.png", "Funnel from booked trips to trips completed on time"],
   ["retail-sales-dataset-analysis", "Indian retail orders", "Electronics brings in the most revenue. Beauty earns the best margin.", "Python, hypothesis tests", 14, "kaggle-retail.png", "Profit margin by product category"],
+  ["olist-dataset-analysis", "Olist marketplace, end to end", "The top 10% of sellers earn two thirds of the revenue, and 97% of customers bought only once.", "Python, segmentation, forecasting", 4, "kaggle-olist.png", "Share of revenue by seller, with the top 10% of sellers earning 67%"],
   ["data-analysis-univariate-bivariate-multivarite", "One to five variables", "Every chart type for one, two and up to five variables, on 3,203 orders. Machines and bookcases lose money.", "Python, visual EDA", 8, "kaggle-walmart.png", "Total profit by product category, with two loss makers"],
   ["vagu-labs-data-analysis", "Employee attendance", "55,374 daily records. Half of them are on-time arrivals, and office staff arrive later than those at home.", "Python, hypothesis tests", 8, "kaggle-attendance.png", "Funnel from all attendance records to on-time days with no early exit"],
   ["rag-step-by-step-files-metadata-and-questions", "RAG, step by step", "Answers questions from uploaded files with sources, and says so when the answer is not there.", "Python, LangChain, ChromaDB", 5, "kaggle-rag.svg", "The same question answered wrongly by a language model alone and correctly with retrieval"],
@@ -26,9 +27,24 @@
   ["connecticut-real-estate-sales-2001-2024", "Connecticut Real Estate Sales", "1.19 million property sales in 169 towns", 1, 0]
  ],
  "badges": [
-  ["python-coder", "Python Coder"], ["dataset-creator", "Dataset Creator"], ["linked-dataset", "Linked Dataset Creator"], ["dataset-documenter", "Dataset Documenter"], ["dataset-tagger", "Dataset Tagger"],
-  ["code-uploader", "Code Uploader"], ["code-tagger", "Code Tagger"], ["code-forker", "Code Forker"], ["utility-scripter", "Utility Scripter"],
-  ["ai-agents", "5-Day AI Agents Course"], ["getting-started", "Getting Started Competitor"], ["one-year", "1 Year on Kaggle"], ["seven-day", "7 Day Login Streak"],
-  ["community-member", "Community Member"], ["collector", "Collector"], ["bookmarker", "Bookmarker"], ["stylish", "Stylish"], ["vampire", "Vampire"]
- ]
+  ["python-coder", "Python Coder"],
+  ["dataset-creator", "Dataset Creator"],
+  ["linked-dataset", "Linked Dataset Creator"],
+  ["dataset-documenter", "Dataset Documenter"],
+  ["dataset-tagger", "Dataset Tagger"],
+  ["code-uploader", "Code Uploader"],
+  ["code-tagger", "Code Tagger"],
+  ["code-forker", "Code Forker"],
+  ["utility-scripter", "Utility Scripter"],
+  ["ai-agents", "5-Day AI Agents Course"],
+  ["getting-started", "Getting Started Competitor"],
+  ["one-year", "1 Year on Kaggle"],
+  ["seven-day", "7 Day Login Streak"],
+  ["community-member", "Community Member"],
+  ["collector", "Collector"],
+  ["bookmarker", "Bookmarker"],
+  ["stylish", "Stylish"],
+  ["vampire", "Vampire"]
+ ],
+ "github": {"olist-dataset-analysis": "notebooks/more/olist-full-analysis.ipynb"}
 }
