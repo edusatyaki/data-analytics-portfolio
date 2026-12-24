@@ -148,10 +148,11 @@ downloads = sum(d[3] for d in KP["datasets"]); nd = len(KP["datasets"]); nb_ = l
 badges = "".join(f'<li><img src="img/badges/{f}.svg" width="72" height="72" alt="" loading=lazy><span>{name}</span></li>' for f, name in KP["badges"])
 jobs = "".join(f'<li><h3>{a}</h3><p class="when">{b}. {c}</p><ul>{"".join(f"<li>{html.escape(x)}</li>" for x in d)}</ul></li>' for a, b, c, d in JOBS)
 skills = "".join(f"<dt>{a}</dt><dd>{b}</dd>" for a, b in SKILLS)
-home = f"""<div class="hero"><div class="wrap"><p class="kicker">Data analytics portfolio</p>
+home = f"""<div class="hero"><div class="wrap intro"><div><p class="kicker">Data analytics portfolio</p>
 <h1>Thirteen business questions, <span>checked against the data</span></h1>
 <p class="lede">I'm Satyaki Das, a BI and analytics engineer with four years at TCS in data and reporting. I build SQL pipelines, clean datasets and dashboards. Each project here starts from a decision someone has to make and ends with what I would do.</p>
-<div class="btns"><a class="btn p" href="#projects">See the projects</a><a class="btn s" href="#experience">My experience</a><a class="btn s" href="{REPO}">Browse the code</a></div></div></div>
+<div class="btns"><a class="btn p" href="#projects">See the projects</a><a class="btn s" href="#experience">My experience</a><a class="btn s" href="{REPO}">Browse the code</a></div></div>
+<img class="me" src="img/satyaki-das.jpg" width="448" height="560" alt="Satyaki Das"></div></div>
 <section class="block"><div class="wrap"><h2>Where the first answer was wrong</h2><p class="sub">Four numbers that looked ready to present, and what was left of them after checking.</p>
 <div class="claim claimhead"><span>The first reading</span><span>After checking</span></div><div class="claims">{rows}</div></div></section>
 <section class="block tint" id="projects"><div class="wrap"><h2>Projects</h2><p class="sub">Each one has a short write-up here and a full notebook with the code, tests and limits.</p>
