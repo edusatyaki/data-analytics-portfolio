@@ -49,6 +49,14 @@ section.block{padding:88px 0}section.tint{background:var(--panel)}
 .jobs h3{font-size:18px;font-weight:600}.jobs .when{color:var(--muted);font-size:15px;margin:4px 0 6px}.jobs p{font-size:16px}
 footer{background:var(--night);color:var(--soft);padding:64px 0 48px}footer h2{color:#fff;font-size:30px;font-weight:600}
 footer .note{font-size:15px;margin-top:40px;padding-top:24px;border-top:1px solid #24272D;max-width:none}
+.kgrid{margin-top:32px}
+.minor{font-size:24px;font-weight:600;margin-top:72px}
+.data{width:100%;border-collapse:collapse;margin-top:24px;font-size:16px}
+.data th,.data td{padding:14px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}
+.data thead th{font-size:14px;color:var(--muted)}.data td,.data thead th+th{text-align:right;width:110px;font-variant-numeric:tabular-nums}
+.data a{font-weight:600}.data span{display:block;color:var(--muted);margin-top:2px}
+.badges{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:28px 12px}
+.badges li{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;font-size:14px;line-height:1.35}
 /* project page */
 .phead{background:var(--night);color:#fff;padding:52px 0 60px}.phead .back{color:var(--soft);font-size:15px;text-decoration:none}.phead .back:hover{color:#fff}
 .phead h1{font-size:clamp(32px,4.8vw,50px);font-weight:700;max-width:20ch;margin-top:22px}.phead .lede{color:var(--soft);font-size:20px;margin-top:18px;max-width:52ch}
@@ -62,5 +70,5 @@ aside dl{margin:0 0 24px}aside dt{font-size:14px;color:var(--muted)}aside dd{mar
 aside .btn{width:100%;justify-content:center;margin-top:10px}
 .next{border-top:1px solid var(--line);padding:32px 0;display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}.next a{font-weight:600}
 @media(max-width:900px){.steps{grid-template-columns:1fr 1fr}.about,.case{grid-template-columns:minmax(0,1fr);gap:44px}aside{position:static}.claim{grid-template-columns:1fr;gap:8px}.claimhead{display:none}}
-@media(max-width:560px){body{font-size:16px}.steps{grid-template-columns:1fr}.hero{padding:56px 0 64px}section.block{padding:60px 0}.top .wrap{padding:12px 0;gap:4px 20px}.top nav{gap:20px}figure{padding:10px}}
+@media(max-width:560px){body{font-size:16px}.steps{grid-template-columns:1fr}.hero{padding:56px 0 64px}section.block{padding:60px 0}.top .wrap{padding:12px 0;gap:4px 20px}.top nav{gap:20px}.data td,.data thead th+th{width:82px}figure{padding:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}

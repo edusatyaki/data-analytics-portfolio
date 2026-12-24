@@ -7,6 +7,8 @@ ROOT = Path(__file__).parent
 REPO = "https://github.com/edusatyaki/data-analytics-portfolio"
 SITE = "https://edusatyaki.github.io/data-analytics-portfolio"
 KAGGLE = json.loads((ROOT / "kaggle.json").read_text())
+KP = json.loads((ROOT / "kaggle_profile.json").read_text())  # other Kaggle work and badges, copied from the public profile
+KURL = "https://www.kaggle.com"
 M = {n: json.loads((ROOT / f"build/{n}/metrics.json").read_text()) for n in [f"{i:02d}" for i in range(1, 14)]}
 
 # number: (card title, card line, tools, filter groups, card chart)
@@ -81,7 +83,7 @@ def page(title, desc, body, up="", path="", image="img/og.png"):
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap"><a class="name" href="{up}index.html">Satyaki Das</a>
-<nav aria-label="Main"><a href="{up}index.html#projects">Projects</a><a href="{up}index.html#method">Method</a><a href="{up}index.html#about">About</a></nav></div></header>
+<nav aria-label="Main"><a href="{up}index.html#projects">Projects</a><a href="{up}index.html#kaggle">Kaggle</a><a href="{up}index.html#method">Method</a><a href="{up}index.html#about">About</a></nav></div></header>
 <main id="main">
 {body}
 </main>
@@ -116,6 +118,16 @@ for i, n in enumerate(keys):
 
 rows = "".join(f'<div class="claim"><p class="was">{a}</p><p class="is">{b}</p><a href="projects/{Path(nbs[n]).stem}.html">See the check</a></div>' for a, b, n in WRONG)
 chips = "".join(f'<button type="button" data-f="{k}" aria-pressed="{"true" if k == "all" else "false"}">{v}</button>' for k, v in FILTERS)
+def size(f):
+    if f.endswith(".svg"): return tuple(int(x) for x in re.search(r'viewBox="0 0 (\d+) (\d+)"', (ROOT / "docs/img" / f).read_text()).groups())
+    return Image.open(ROOT / "docs/img" / f).size
+kcards = ""
+for slug, name, line, tools, votes, f, alt in KP["notebooks"]:
+    w, h = size(f)
+    kcards += f'<a class="card" href="{KURL}/code/satyakidas07/{slug}"><div class="pic"><img src="img/{f}" width="{w}" height="{h}" alt="{html.escape(alt, quote=True)}" loading=lazy></div><div class="body"><h3>{name}</h3><p>{html.escape(line)}</p><p class="tags">{tools}. {votes} upvotes</p></div></a>\n'
+drows = "".join(f'<tr><th scope="row"><a href="{KURL}/datasets/satyakidas07/{slug}">{name}</a><span>{html.escape(line)}</span></th><td>{dl:,}</td><td>{v}</td></tr>' for slug, name, line, dl, v in KP["datasets"])
+downloads = sum(d[3] for d in KP["datasets"]); nd = len(KP["datasets"]); nb_ = len(KP["badges"])
+badges = "".join(f'<li><img src="img/badges/{f}.svg" width="72" height="72" alt="" loading=lazy><span>{name}</span></li>' for f, name in KP["badges"])
 home = f"""<div class="hero"><div class="wrap"><p class="kicker">Data analytics portfolio</p>
 <h1>Thirteen business questions, <span>checked against the data</span></h1>
 <p class="lede">I'm Satyaki Das. I teach data analytics at Newton School of Technology and spent four years as a developer at TCS. Each project here starts from a decision someone has to make and ends with what I would do.</p>
@@ -124,15 +136,21 @@ home = f"""<div class="hero"><div class="wrap"><p class="kicker">Data analytics 
 <div class="claim claimhead"><span>The first reading</span><span>After checking</span></div><div class="claims">{rows}</div></div></section>
 <section class="block tint" id="projects"><div class="wrap"><h2>Projects</h2><p class="sub">Each one has a short write-up here and a full notebook with the code, tests and limits.</p>
 <div class="filters" role="group" aria-label="Filter projects">{chips}</div><div class="grid" aria-live="polite">{cards}</div></div></section>
-<section class="block" id="method"><div class="wrap"><h2>How I work through a dataset</h2><p class="sub">The same 23-step checklist runs through every notebook, in four phases.</p>
+<section class="block" id="kaggle"><div class="wrap"><h2>More work on Kaggle</h2><p class="sub">Earlier notebooks and the datasets I publish for people learning to clean and analyse data. Several use simulated data made for practice.</p>
+<div class="grid kgrid">{kcards}</div>
+<h3 class="minor">Datasets I publish</h3><p class="sub">{nd} public datasets, downloaded {downloads:,} times as of {KP["as_of"]}. The Retail Sales Dataset earned a Kaggle bronze medal.</p>
+<table class="data"><thead><tr><th scope="col">Dataset</th><th scope="col">Downloads</th><th scope="col">Upvotes</th></tr></thead><tbody>{drows}</tbody></table>
+<h3 class="minor" id="badges">Kaggle badges</h3><p class="sub">{nb_} badges earned so far, listed on <a href="{KURL}/satyakidas07">my Kaggle profile</a>.</p>
+<ul class="badges">{badges}</ul></div></section>
+<section class="block tint" id="method"><div class="wrap"><h2>How I work through a dataset</h2><p class="sub">The same 23-step checklist runs through all thirteen projects, in four phases.</p>
 <ol class="steps"><li><h3>Inspect</h3><p>What is one row? What is missing, repeated or impossible? Is the data real or generated?</p></li><li><h3>Clean</h3><p>Fix types, duplicates and labels, and write down how many rows each decision removes.</p></li><li><h3>Analyse</h3><p>Test each claim, report the size of the effect, and look for a duller explanation.</p></li><li><h3>Report</h3><p>Lead with the answer, say what to do about it, and state what the data cannot show.</p></li></ol></div></section>
-<section class="block tint" id="about"><div class="wrap about"><div><h2>About me</h2><div class="sub"><p>I came to analytics from software. At TCS I built Java applications and custom SQL reports that supported business decisions. That shows in these projects: I check where a number comes from before I explain it.</p><p>Now I teach it. I have mentored more than 2,500 students in data, SQL and programming.</p><p><strong>Tools I use:</strong> SQL (PostgreSQL, MySQL, DuckDB), Python (Pandas, NumPy, Seaborn, scikit-learn), Power BI, Tableau and Looker Studio.</p></div></div>
+<section class="block" id="about"><div class="wrap about"><div><h2>About me</h2><div class="sub"><p>I came to analytics from software. At TCS I built Java applications and custom SQL reports that supported business decisions. That shows in these projects: I check where a number comes from before I explain it.</p><p>Now I teach it. I have mentored more than 2,500 students in data, SQL and programming.</p><p><strong>Tools I use:</strong> SQL (PostgreSQL, MySQL, DuckDB), Python (Pandas, NumPy, Seaborn, scikit-learn), Power BI, Tableau and Looker Studio.</p></div></div>
 <ul class="jobs"><li><h3>Assistant Professor, Data Analytics</h3><p class="when">Newton School of Technology, Rishihood University. August 2025 to now</p><p>Teach data analytics, and run the interview preparation portal as its product manager.</p></li>
 <li><h3>Java Full Stack Developer</h3><p class="when">Tata Consultancy Services. July 2021 to July 2025</p><p>Built web applications and custom reports in SQL.</p></li>
 <li><h3>Co-founder</h3><p class="when">Codewindow. 2020 to 2022</p><p>Placement preparation site with more than 150,000 visitors and a community of 25,000.</p></li>
 <li><h3>M.Tech, Jadavpur University</h3><p>MCA and BCA, both with rank 3. Qualified GATE 2021.</p></li></ul></div></section>
 <script>
-(()=>{{const b=[...document.querySelectorAll('.filters button')],c=[...document.querySelectorAll('.card')];
+(()=>{{const b=[...document.querySelectorAll('.filters button')],c=[...document.querySelectorAll('#projects .card')];
 b.forEach(x=>x.addEventListener('click',()=>{{b.forEach(y=>y.setAttribute('aria-pressed',y===x));const f=x.dataset.f;c.forEach(k=>k.hidden=f!=='all'&&!k.dataset.g.split(' ').includes(f))}}))}})()
 </script>"""
 (ROOT / "docs/index.html").write_text(page("Satyaki Das | Data Analytics Portfolio", "Thirteen data analytics projects by Satyaki Das in SQL, Python and statistics, each ending in a decision.", home))

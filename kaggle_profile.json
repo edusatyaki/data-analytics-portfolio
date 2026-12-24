@@ -1,0 +1,34 @@
+{
+ "as_of": "24 December 2026",
+ "notebooks": [
+  ["cityflo-data-analysis", "City bus trips", "Cleans 3,258 raw trip records. Only 58% of bookings end in an on-time trip.", "Python, hypothesis tests", 16, "kaggle-cityflo.png", "Funnel from booked trips to trips completed on time"],
+  ["retail-sales-dataset-analysis", "Indian retail orders", "Electronics brings in the most revenue. Beauty earns the best margin.", "Python, hypothesis tests", 14, "kaggle-retail.png", "Profit margin by product category"],
+  ["data-analysis-univariate-bivariate-multivarite", "One to five variables", "Every chart type for one, two and up to five variables, on 3,203 orders. Machines and bookcases lose money.", "Python, visual EDA", 8, "kaggle-walmart.png", "Total profit by product category, with two loss makers"],
+  ["vagu-labs-data-analysis", "Employee attendance", "55,374 daily records. Half of them are on-time arrivals, and office staff arrive later than those at home.", "Python, hypothesis tests", 8, "kaggle-attendance.png", "Funnel from all attendance records to on-time days with no early exit"],
+  ["rag-step-by-step-files-metadata-and-questions", "RAG, step by step", "Answers questions from uploaded files with sources, and says so when the answer is not there.", "Python, LangChain, ChromaDB", 5, "kaggle-rag.svg", "The same question answered wrongly by a language model alone and correctly with retrieval"],
+  ["bazaarkart-orders-data-cleaning-eda", "BazaarKart orders", "1,046 messy rows become 1,000 clean orders. 171 of the raw order totals were wrong.", "Python, data cleaning", 2, "kaggle-bazaarkart.png", "Revenue by city and product category"]
+ ],
+ "datasets": [
+  ["retail-sales-dataset", "Retail Sales Dataset", "About 4,300 messy Indian e-commerce orders for cleaning practice", 3313, 39],
+  ["employee-attendance-and-login-logout-data-bangalore", "Employee Attendance, Bangalore", "55,000 login and logout records for 980 employees", 523, 11],
+  ["cityflow-bus-service-metro-cities", "City Bus Service, Metro Cities", "Simulated bus trips in six Indian cities, left uncleaned", 188, 12],
+  ["amazon-products-reviews-dataset-uncleaned", "Amazon Product Reviews", "Messy product and review data for cleaning practice", 139, 7],
+  ["india-pension-scheme-dataset-uncleaned", "India Pension Scheme", "Synthetic pension records with realistic quality problems", 121, 12],
+  ["walmart-sales-data", "Walmart Sales Data", "3,203 orders with sales, quantity and profit", 29, 3],
+  ["snitch-sales-dataset", "Snitch Sales Dataset", "Spreadsheet practice workbook on menswear sales, 120 orders", 26, 5],
+  ["bazaarkart-online-orders-raw-vs-clean-2025", "BazaarKart Orders, Raw and Clean", "1,046 messy orders with the cleaned answer file", 15, 0],
+  ["singapore-government-procurement-gebiz-2021-26", "Singapore Government Procurement", "18,464 public tender awards", 10, 1],
+  ["acme-labs-rag-test-documents", "RAG Test Documents", "11 documents in 11 formats, with test questions", 10, 0],
+  ["cdc-long-covid-prevalence-us-2022-2024", "CDC Long COVID Prevalence", "US survey estimates by state, age and more", 9, 2],
+  ["world-bank-ibrd-loans-and-guarantees-2026", "World Bank IBRD Loans", "9,557 loans to 148 economies since 1947", 4, 3],
+  ["nyc-manhattan-property-sales-dec-2025-nov-2026", "Manhattan Property Sales", "19,601 sales, December 2025 to November 2026", 2, 1],
+  ["city-of-chicago-contracts-and-modifications", "City of Chicago Contracts", "190,000 contract awards and revisions since 1993", 2, 2],
+  ["connecticut-real-estate-sales-2001-2024", "Connecticut Real Estate Sales", "1.19 million property sales in 169 towns", 1, 0]
+ ],
+ "badges": [
+  ["python-coder", "Python Coder"], ["dataset-creator", "Dataset Creator"], ["linked-dataset", "Linked Dataset Creator"], ["dataset-documenter", "Dataset Documenter"], ["dataset-tagger", "Dataset Tagger"],
+  ["code-uploader", "Code Uploader"], ["code-tagger", "Code Tagger"], ["code-forker", "Code Forker"], ["utility-scripter", "Utility Scripter"],
+  ["ai-agents", "5-Day AI Agents Course"], ["getting-started", "Getting Started Competitor"], ["one-year", "1 Year on Kaggle"], ["seven-day", "7 Day Login Streak"],
+  ["community-member", "Community Member"], ["collector", "Collector"], ["bookmarker", "Bookmarker"], ["stylish", "Stylish"], ["vampire", "Vampire"]
+ ]
+}

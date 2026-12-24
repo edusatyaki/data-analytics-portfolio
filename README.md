@@ -20,6 +20,40 @@ Thirteen analysis projects by Satyaki Das. Each one starts with a decision someo
 | 12 | [Superstore profit](notebooks/12-superstore-discount-profit.ipynb) | Discounts above 20% lose $135k, and a cap pays even if those sales vanish. | Python, scenario model | [Kaggle](https://www.kaggle.com/code/satyakidas07/superstore-the-discount-policy-is-the-problem) |
 | 13 | [Credit risk model](notebooks/13-credit-risk-model-genai.ipynb) | A default model with a cost-based cut-off, and tested letters to applicants. | Python, scikit-learn, LLM checks | [Kaggle](https://www.kaggle.com/code/satyakidas07/credit-risk-a-model-that-decides-tested-letters) |
 
+## More on Kaggle
+
+| Notebook | What it shows | Tools |
+|---|---|---|
+| [City bus trips](https://www.kaggle.com/code/satyakidas07/cityflo-data-analysis) | Cleans 3,258 raw trip records. Only 58% of bookings end in an on-time trip. | Python, hypothesis tests |
+| [Indian retail orders](https://www.kaggle.com/code/satyakidas07/retail-sales-dataset-analysis) | Electronics brings in the most revenue. Beauty earns the best margin. | Python, hypothesis tests |
+| [One to five variables](https://www.kaggle.com/code/satyakidas07/data-analysis-univariate-bivariate-multivarite) | Every chart type for one, two and up to five variables, on 3,203 orders. Machines and bookcases lose money. | Python, visual EDA |
+| [Employee attendance](https://www.kaggle.com/code/satyakidas07/vagu-labs-data-analysis) | 55,374 daily records. Half of them are on-time arrivals, and office staff arrive later than those at home. | Python, hypothesis tests |
+| [RAG, step by step](https://www.kaggle.com/code/satyakidas07/rag-step-by-step-files-metadata-and-questions) | Answers questions from uploaded files with sources, and says so when the answer is not there. | Python, LangChain, ChromaDB |
+| [BazaarKart orders](https://www.kaggle.com/code/satyakidas07/bazaarkart-orders-data-cleaning-eda) | 1,046 messy rows become 1,000 clean orders. 171 of the raw order totals were wrong. | Python, data cleaning |
+
+I also publish [15 public datasets](https://www.kaggle.com/satyakidas07/datasets), downloaded 4,392 times as of 24 December 2026. The Retail Sales Dataset earned a Kaggle bronze medal.
+
+### Kaggle badges
+
+<img src="docs/img/badges/python-coder.svg" width="56" height="56" alt="Python Coder" title="Python Coder">
+<img src="docs/img/badges/dataset-creator.svg" width="56" height="56" alt="Dataset Creator" title="Dataset Creator">
+<img src="docs/img/badges/linked-dataset.svg" width="56" height="56" alt="Linked Dataset Creator" title="Linked Dataset Creator">
+<img src="docs/img/badges/dataset-documenter.svg" width="56" height="56" alt="Dataset Documenter" title="Dataset Documenter">
+<img src="docs/img/badges/dataset-tagger.svg" width="56" height="56" alt="Dataset Tagger" title="Dataset Tagger">
+<img src="docs/img/badges/code-uploader.svg" width="56" height="56" alt="Code Uploader" title="Code Uploader">
+<img src="docs/img/badges/code-tagger.svg" width="56" height="56" alt="Code Tagger" title="Code Tagger">
+<img src="docs/img/badges/code-forker.svg" width="56" height="56" alt="Code Forker" title="Code Forker">
+<img src="docs/img/badges/utility-scripter.svg" width="56" height="56" alt="Utility Scripter" title="Utility Scripter">
+<img src="docs/img/badges/ai-agents.svg" width="56" height="56" alt="5-Day AI Agents Course" title="5-Day AI Agents Course">
+<img src="docs/img/badges/getting-started.svg" width="56" height="56" alt="Getting Started Competitor" title="Getting Started Competitor">
+<img src="docs/img/badges/one-year.svg" width="56" height="56" alt="1 Year on Kaggle" title="1 Year on Kaggle">
+<img src="docs/img/badges/seven-day.svg" width="56" height="56" alt="7 Day Login Streak" title="7 Day Login Streak">
+<img src="docs/img/badges/community-member.svg" width="56" height="56" alt="Community Member" title="Community Member">
+<img src="docs/img/badges/collector.svg" width="56" height="56" alt="Collector" title="Collector">
+<img src="docs/img/badges/bookmarker.svg" width="56" height="56" alt="Bookmarker" title="Bookmarker">
+<img src="docs/img/badges/stylish.svg" width="56" height="56" alt="Stylish" title="Stylish">
+<img src="docs/img/badges/vampire.svg" width="56" height="56" alt="Vampire" title="Vampire">
+
 ## How the notebooks are built
 
 Every notebook follows a 23-step checklist in four phases: inspect, clean, analyse, report. The numbers in the text are filled in from values the notebook computes, so the write-up always matches the output.
