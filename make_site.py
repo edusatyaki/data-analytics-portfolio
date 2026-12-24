@@ -44,12 +44,20 @@ P = {
  "13": ("Credit risk model", "A default model with a cost-based cut-off, and tested letters to applicants.", "Python, scikit-learn, LLM checks", "ml finance", "cliff"),
 }
 FILTERS = [("all", "All 13"), ("sql", "SQL"), ("stats", "Statistical testing"), ("ml", "Machine learning"), ("finance", "Finance"), ("time", "Time series")]
-WRONG = [
- ("Infrastructure is 48% over its IT budget.", f"On real cost lines it is {M['04']['infra_like']:.0f}% over. The rest is an unassigned savings target sitting in the plan.", "04"),
- ("Average AQI in Indian cities fell 30% in four years.", f"On the same cities measured every year it fell {M['01']['panel_drop']:.0f}%. Cleaner cities joined the average.", "01"),
- ("Hospital bills differ by medical condition (p = 0.047).", "They do not (p = 0.15) once 4,966 near-duplicate records are removed.", "02"),
- ("Online sales more than doubled, so the business is healthy.", "Only 3.1% of customers ordered again, and growth had stopped by mid 2018.", "07"),
+WRONG = [  # first reading, what survived checking, explanation, project
+ ("48%", "3%", "Infrastructure overspend", "The rest was an unassigned savings target sitting in the plan.", "04"),
+ ("30%", "20%", "Fall in city air pollution, 2015 to 2019", "Cleaner cities had joined the average. This is the same five cities every year.", "01"),
+ ("p = 0.047", "p = 0.15", "Do hospital bills differ by condition?", "The difference went away once 4,966 near-duplicate records were removed.", "02"),
+ ("2.4 times", "3.1%", "Online sales growth, then customers who came back", "Almost all the growth came from first orders, and it had stopped by mid 2018.", "07"),
 ]
+# Headline number for each project page
+FIG = {"01": ("20%", "real fall in AQI, not the 30% first reported"), "02": ("4,966", "near-duplicate records removed"), "03": ("85%", "of the rise is last year's low base"),
+ "04": ("3%", "Infrastructure overspend, not 48%"), "06": ("3 years", "of flat revenue"), "07": ("3.1%", "of customers came back"), "08": ("8 times", "more deaths per case in 2020 than in 2022"),
+ "09": ("7%", "fall in the average payment"), "05": ("62%", "of late orders get 1 or 2 stars"), "10": ("52%", "default with all five risk flags, 4% with none"), "11": ("1,064", "matches analysed"), "12": ("$135k", "lost on discounts above 20%"), "13": ("83%", "of defaults caught")}
+# Stop the build if a headline number above no longer matches the notebooks.
+for n, key, shown in [("01", "panel_drop", 20), ("01", "naive_drop", 30), ("02", "dup_near", 4966), ("04", "infra_like", 3), ("04", "infra_pct", 48), ("04", "sav_infra", 73), ("05", "low_late", 62), ("07", "repeat", 3), ("08", "cfr_x", 8), ("10", "t0", 4), ("10", "t5", 52), ("11", "n", 1064), ("12", "deep_loss", 135), ("13", "caught_def", 83)]:
+    assert round(M[n][key]) == shown, (n, key, M[n][key])
+assert round(M["03"]["base_part"] / M["03"]["rise"] * 100) == 85
 
 def inline(t):
     t = html.escape(t, quote=False)
@@ -99,7 +107,7 @@ def page(title, desc, body, up="", path="", image="img/og.png"):
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap"><a class="name" href="{up}index.html">Satyaki Das</a>
-<nav aria-label="Main"><a href="{up}index.html#projects">Projects</a><a href="{up}index.html#kaggle">Kaggle</a><a href="{up}index.html#method">Method</a><a href="{up}index.html#experience">Experience</a></nav></div></header>
+<nav aria-label="Main"><a href="{up}index.html#dashboard">Dashboard</a><a href="{up}index.html#projects">Projects</a><a href="{up}index.html#kaggle">Kaggle</a><a href="{up}index.html#method">Method</a><a href="{up}index.html#experience">Experience</a></nav></div></header>
 <main id="main">
 {body}
 </main>
@@ -123,7 +131,7 @@ for i, n in enumerate(keys):
     figs = "".join(f"<figure>{img(n, f, a, '../')}</figure>\n" for f, a in alt.items())
     k = f'<a class="btn s" href="{KAGGLE[n]}">Run it on Kaggle</a>' if n in KAGGLE else ""
     pre, nxt = keys[i - 1], keys[(i + 1) % 13]; h1, _, lede = title.partition(": ")
-    body = f"""<div class="phead"><div class="wrap"><a class="back" href="../index.html#projects">&larr; All projects</a><h1>{html.escape(h1)}</h1><p class="lede">{html.escape(lede[:1].upper() + lede[1:])}</p></div></div>
+    body = f"""<div class="phead"><div class="wrap"><div><a class="back" href="../index.html#projects">&larr; All projects</a><h1>{html.escape(h1)}</h1><p class="lede">{html.escape(lede[:1].upper() + lede[1:])}</p></div><p class="big"><b>{FIG[n][0]}</b>{html.escape(FIG[n][1])}</p></div></div>
 <div class="wrap case"><div class="main"><h2>What I found</h2><ol>{"".join(f"<li>{x}</li>" for x in found)}</ol>
 <h2>What I would do</h2><p class="do">{do}</p><h2>The evidence</h2>
 {figs}</div>
@@ -132,7 +140,7 @@ for i, n in enumerate(keys):
 <div class="wrap"><nav class="next" aria-label="More projects"><a href="{Path(nbs[pre]).stem}.html">&larr; {P[pre][0]}</a><a href="{Path(nbs[nxt]).stem}.html">{P[nxt][0]} &rarr;</a></nav></div>"""
     (ROOT / f"docs/projects/{slug}.html").write_text(page(f"{h1} | Satyaki Das", line, body, "../", f"projects/{slug}.html", f"img/{n}-{fig}.png"))
 
-rows = "".join(f'<div class="claim"><p class="was">{a}</p><p class="is">{b}</p><a href="projects/{Path(nbs[n]).stem}.html">See the check</a></div>' for a, b, n in WRONG)
+rows = "".join(f'<li><h3>{t}</h3><p class="ba"><span class="was"><small>First reading</small>{a}</span><span class="is"><small>After checking</small>{b}</span></p><p>{html.escape(x)}</p><a href="projects/{Path(nbs[n]).stem}.html">See the check</a></li>' for a, b, t, x, n in WRONG)
 chips = "".join(f'<button type="button" data-f="{k}" aria-pressed="{"true" if k == "all" else "false"}">{v}</button>' for k, v in FILTERS)
 def link(slug):  # a notebook listed under "github" in kaggle_profile.json opens the repo copy, not Kaggle
     return f'{REPO}/blob/main/{KP["github"][slug]}' if slug in KP["github"] else f"{KURL}/code/satyakidas07/{slug}"
@@ -148,13 +156,26 @@ downloads = sum(d[3] for d in KP["datasets"]); nd = len(KP["datasets"]); nb_ = l
 badges = "".join(f'<li><img src="img/badges/{f}.svg" width="72" height="72" alt="" loading=lazy><span>{name}</span></li>' for f, name in KP["badges"])
 jobs = "".join(f'<li><h3>{a}</h3><p class="when">{b}. {c}</p><ul>{"".join(f"<li>{html.escape(x)}</li>" for x in d)}</ul></li>' for a, b, c, d in JOBS)
 skills = "".join(f"<dt>{a}</dt><dd>{b}</dd>" for a, b in SKILLS)
+DASH = f"""<div class="dash" id="dash"><div class="ctl"><div class="seg" role="group" aria-label="Year"><button type="button" data-y="all" aria-pressed="true">Both years</button><button type="button" data-y="2017" aria-pressed="false">2017</button><button type="button" data-y="2018" aria-pressed="false">2018</button></div>
+<label for="state">State</label><select id="state"><option value="-1">All of Brazil</option></select></div>
+<dl class="kpi"><div><dt>Revenue</dt><dd id="k-rev"></dd></div><div><dt>Orders</dt><dd id="k-ord"></dd></div><div><dt>Average order</dt><dd id="k-aov"></dd></div><div><dt>Revenue from returning customers</dt><dd id="k-ret"></dd></div></dl>
+<div class="tiles"><div class="tile t1"><h3>Monthly revenue, <span id="where">Brazil</span></h3><p class="key"><span><i class="k1"></i>First orders</span><span><i class="k2"></i>Returning customers</span></p><div class="plot"><svg id="sales" height="250" role="img" tabindex="0"></svg><div class="tip" hidden></div></div></div>
+<div class="tile t2"><h3>Share of revenue by state</h3><p class="hint">Select a state to filter</p><div id="states"></div></div>
+<div class="tile t3"><h3>Orders given 1 or 2 stars</h3><div class="hb"><span>Arrived late<small id="late-n"></small></span><span class="tr"><i id="late-b"></i></span><b id="late-v"></b></div><div class="hb"><span>On time or early<small id="ok-n"></small></span><span class="tr"><i id="ok-b"></i></span><b id="ok-v"></b></div></div></div>
+<details><summary>Show the monthly figures as a table</summary><table class="data"><thead><tr><th scope="col">Month</th><th scope="col">First orders</th><th scope="col">Returning</th><th scope="col">Orders</th></tr></thead><tbody id="rows"></tbody></table></details>
+<p class="src">Olist public dataset, January 2017 to August 2018, CC BY-NC-SA 4.0. Revenue in Brazilian reais, without freight.</p></div>
+<script type="application/json" id="olist">{(ROOT / "docs/data/olist.json").read_text()}</script><script src="dashboard.js" defer></script>"""
 home = f"""<div class="hero"><div class="wrap intro"><div><p class="kicker">Data analytics portfolio</p>
 <h1>Thirteen business questions, <span>checked against the data</span></h1>
 <p class="lede">I'm Satyaki Das, a BI and analytics engineer with four years at TCS in data and reporting. I build SQL pipelines, clean datasets and dashboards. Each project here starts from a decision someone has to make and ends with what I would do.</p>
 <div class="btns"><a class="btn p" href="#projects">See the projects</a><a class="btn s" href="#experience">My experience</a><a class="btn s" href="{REPO}">Browse the code</a></div></div>
-<img class="me" src="img/satyaki-das.jpg" width="448" height="560" alt="Satyaki Das"></div></div>
+<img class="me" src="img/satyaki-das.jpg" width="448" height="560" alt="Satyaki Das"></div>
+<div class="wrap"><dl class="facts"><div><dt>Analysis projects</dt><dd>13</dd></div><div><dt>Custom SQL reports built at TCS</dt><dd>40+</dd></div><div><dt>Live dashboards built at TCS</dt><dd>6</dd></div><div><dt>Downloads of my Kaggle datasets</dt><dd>{downloads:,}</dd></div></dl></div></div>
+<section class="block tint" id="dashboard"><div class="wrap"><h2>Try a dashboard</h2><p class="sub">Real orders from Olist, a Brazilian online marketplace. Pick a year or a state and every figure updates.</p>
+{DASH}
+<p class="read"><strong>What I read in it:</strong> sales grew quickly, but almost all of it came from first orders. Late parcels are the clearest link to bad reviews. The full work is in <a href="projects/{Path(nbs["07"]).stem}.html">growth and retention</a> and <a href="projects/{Path(nbs["05"]).stem}.html">delivery and reviews</a>.</p></div></section>
 <section class="block"><div class="wrap"><h2>Where the first answer was wrong</h2><p class="sub">Four numbers that looked ready to present, and what was left of them after checking.</p>
-<div class="claim claimhead"><span>The first reading</span><span>After checking</span></div><div class="claims">{rows}</div></div></section>
+<ul class="claims">{rows}</ul></div></section>
 <section class="block tint" id="projects"><div class="wrap"><h2>Projects</h2><p class="sub">Each one has a short write-up here and a full notebook with the code, tests and limits.</p>
 <div class="filters" role="group" aria-label="Filter projects">{chips}</div><div class="grid" aria-live="polite">{cards}</div></div></section>
 <section class="block" id="kaggle"><div class="wrap"><h2>More notebooks and datasets</h2><p class="sub">Earlier notebooks and the datasets I publish for people learning to clean and analyse data. Several use simulated data made for practice.</p>
