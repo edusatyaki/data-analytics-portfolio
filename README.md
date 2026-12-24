@@ -35,24 +35,7 @@ I also publish [15 public datasets](https://www.kaggle.com/satyakidas07/datasets
 
 ### Kaggle badges
 
-<img src="docs/img/badges/python-coder.svg" width="56" height="56" alt="Python Coder" title="Python Coder">
-<img src="docs/img/badges/dataset-creator.svg" width="56" height="56" alt="Dataset Creator" title="Dataset Creator">
-<img src="docs/img/badges/linked-dataset.svg" width="56" height="56" alt="Linked Dataset Creator" title="Linked Dataset Creator">
-<img src="docs/img/badges/dataset-documenter.svg" width="56" height="56" alt="Dataset Documenter" title="Dataset Documenter">
-<img src="docs/img/badges/dataset-tagger.svg" width="56" height="56" alt="Dataset Tagger" title="Dataset Tagger">
-<img src="docs/img/badges/code-uploader.svg" width="56" height="56" alt="Code Uploader" title="Code Uploader">
-<img src="docs/img/badges/code-tagger.svg" width="56" height="56" alt="Code Tagger" title="Code Tagger">
-<img src="docs/img/badges/code-forker.svg" width="56" height="56" alt="Code Forker" title="Code Forker">
-<img src="docs/img/badges/utility-scripter.svg" width="56" height="56" alt="Utility Scripter" title="Utility Scripter">
-<img src="docs/img/badges/ai-agents.svg" width="56" height="56" alt="5-Day AI Agents Course" title="5-Day AI Agents Course">
-<img src="docs/img/badges/getting-started.svg" width="56" height="56" alt="Getting Started Competitor" title="Getting Started Competitor">
-<img src="docs/img/badges/one-year.svg" width="56" height="56" alt="1 Year on Kaggle" title="1 Year on Kaggle">
-<img src="docs/img/badges/seven-day.svg" width="56" height="56" alt="7 Day Login Streak" title="7 Day Login Streak">
-<img src="docs/img/badges/community-member.svg" width="56" height="56" alt="Community Member" title="Community Member">
-<img src="docs/img/badges/collector.svg" width="56" height="56" alt="Collector" title="Collector">
-<img src="docs/img/badges/bookmarker.svg" width="56" height="56" alt="Bookmarker" title="Bookmarker">
-<img src="docs/img/badges/stylish.svg" width="56" height="56" alt="Stylish" title="Stylish">
-<img src="docs/img/badges/vampire.svg" width="56" height="56" alt="Vampire" title="Vampire">
+<img src="docs/img/badges/python-coder.svg" width="56" height="56" alt="Python Coder" title="Python Coder"> <img src="docs/img/badges/dataset-creator.svg" width="56" height="56" alt="Dataset Creator" title="Dataset Creator"> <img src="docs/img/badges/linked-dataset.svg" width="56" height="56" alt="Linked Dataset Creator" title="Linked Dataset Creator"> <img src="docs/img/badges/dataset-documenter.svg" width="56" height="56" alt="Dataset Documenter" title="Dataset Documenter"> <img src="docs/img/badges/dataset-tagger.svg" width="56" height="56" alt="Dataset Tagger" title="Dataset Tagger"> <img src="docs/img/badges/code-uploader.svg" width="56" height="56" alt="Code Uploader" title="Code Uploader"> <img src="docs/img/badges/code-tagger.svg" width="56" height="56" alt="Code Tagger" title="Code Tagger"> <img src="docs/img/badges/code-forker.svg" width="56" height="56" alt="Code Forker" title="Code Forker"> <img src="docs/img/badges/utility-scripter.svg" width="56" height="56" alt="Utility Scripter" title="Utility Scripter"> <img src="docs/img/badges/ai-agents.svg" width="56" height="56" alt="5-Day AI Agents Course" title="5-Day AI Agents Course"> <img src="docs/img/badges/getting-started.svg" width="56" height="56" alt="Getting Started Competitor" title="Getting Started Competitor"> <img src="docs/img/badges/one-year.svg" width="56" height="56" alt="1 Year on Kaggle" title="1 Year on Kaggle"> <img src="docs/img/badges/seven-day.svg" width="56" height="56" alt="7 Day Login Streak" title="7 Day Login Streak"> <img src="docs/img/badges/community-member.svg" width="56" height="56" alt="Community Member" title="Community Member"> <img src="docs/img/badges/collector.svg" width="56" height="56" alt="Collector" title="Collector"> <img src="docs/img/badges/bookmarker.svg" width="56" height="56" alt="Bookmarker" title="Bookmarker"> <img src="docs/img/badges/stylish.svg" width="56" height="56" alt="Stylish" title="Stylish"> <img src="docs/img/badges/vampire.svg" width="56" height="56" alt="Vampire" title="Vampire">
 
 ## How the notebooks are built
 

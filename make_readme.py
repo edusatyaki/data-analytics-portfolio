@@ -4,7 +4,7 @@ from pathlib import Path
 from make_site import P, nbs, KAGGLE, SITE, KP, KURL
 rows = "\n".join(f"| {n} | [{P[n][0]}](notebooks/{Path(nbs[n]).name}) | {P[n][1]} | {P[n][2]} | " + (f"[Kaggle]({KAGGLE[n]})" if n in KAGGLE else "") + " |" for n in P)
 more = "\n".join(f"| [{n[1]}]({KURL}/code/satyakidas07/{n[0]}) | {n[2]} | {n[3]} |" for n in KP["notebooks"])
-badges = "\n".join(f'<img src="docs/img/badges/{f}.svg" width="56" height="56" alt="{name}" title="{name}">' for f, name in KP["badges"])
+badges = " ".join(f'<img src="docs/img/badges/{f}.svg" width="56" height="56" alt="{name}" title="{name}">' for f, name in KP["badges"])
 Path("README.md").write_text(f"""# Data Analytics Portfolio
 
 Thirteen analysis projects by Satyaki Das. Each one starts with a decision someone has to make, and the answer comes first in the notebook.
