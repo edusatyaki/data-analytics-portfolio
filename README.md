@@ -1,6 +1,6 @@
 # Data Analytics Portfolio
 
-Thirteen analysis projects by Satyaki Das, a BI and analytics engineer with five years in data and reporting. Each one starts with a decision someone has to make, and the answer comes first in the notebook.
+Thirteen analysis projects by Satyaki Das, a BI and analytics engineer with four years at TCS in data and reporting. Each one starts with a decision someone has to make, and the answer comes first in the notebook.
 
 **Website:** https://edusatyaki.github.io/data-analytics-portfolio/ | **Resume:** https://edusatyaki.github.io/Resume/
 

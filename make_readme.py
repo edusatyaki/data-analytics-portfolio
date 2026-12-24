@@ -7,7 +7,7 @@ more = "\n".join(f"| [{n[1]}]({KP["github"].get(n[0]) or link(n[0])}) | {n[2]} |
 badges = " ".join(f'<img src="docs/img/badges/{f}.svg" width="56" height="56" alt="{name}" title="{name}">' for f, name in KP["badges"])
 Path("README.md").write_text(f"""# Data Analytics Portfolio
 
-Thirteen analysis projects by Satyaki Das, a BI and analytics engineer with five years in data and reporting. Each one starts with a decision someone has to make, and the answer comes first in the notebook.
+Thirteen analysis projects by Satyaki Das, a BI and analytics engineer with four years at TCS in data and reporting. Each one starts with a decision someone has to make, and the answer comes first in the notebook.
 
 **Website:** {SITE}/ | **Resume:** {RESUME}
 

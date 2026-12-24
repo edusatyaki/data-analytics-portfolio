@@ -12,7 +12,6 @@ KURL = "https://www.kaggle.com"
 RESUME = "https://edusatyaki.github.io/Resume/"
 # Work history and skills follow the resume of 9 December 2026. Change them there first.
 JOBS = [
- ("Product Analyst", "Newton School of Technology", "2025 to now", ["Designed the reporting dataset and 12 reports on portal usage, completion and assessment results. The team used them to decide which content gaps to fix first, and completion rose by 35%.", "Turn requests from academic and engineering teams into priorities, after checking usage and drop-off data."]),
  ("System Engineer (Data)", "TCS BaNCS, for AXA Mexico and AXA Gulf", "March 2025 to July 2025", ["Built and maintained 15 custom reports for two insurance clients, writing and tuning SQL and PL/SQL on Oracle.", "Developed tested, documented dbt models on Snowflake and BigQuery in bronze, silver and gold layers, with Apache Superset dashboards on top.", "Traced failed report jobs and data errors in production to their cause and fixed them."]),
  ("Product Engineer", "TCS iON Ed-Games Hub", "October 2023 to February 2025", ["Built the SQL pipeline behind 6 live dashboards, covering more than 5,800 games and 100 virtual labs.", "Defined the progress, completion and engagement metrics used on all of them."]),
  ("Product Engineer", "TCS iON Digital Campus", "July 2021 to September 2023", ["Built 27 custom SQL reports on academic, attendance and feedback data.", "Led the Arabic version of the whole product."]),
@@ -151,7 +150,7 @@ jobs = "".join(f'<li><h3>{a}</h3><p class="when">{b}. {c}</p><ul>{"".join(f"<li>
 skills = "".join(f"<dt>{a}</dt><dd>{b}</dd>" for a, b in SKILLS)
 home = f"""<div class="hero"><div class="wrap"><p class="kicker">Data analytics portfolio</p>
 <h1>Thirteen business questions, <span>checked against the data</span></h1>
-<p class="lede">I'm Satyaki Das, a BI and analytics engineer with five years in data and reporting. I build SQL pipelines, clean datasets and dashboards, first at TCS and now at Newton School of Technology. Each project here starts from a decision someone has to make and ends with what I would do.</p>
+<p class="lede">I'm Satyaki Das, a BI and analytics engineer with four years at TCS in data and reporting. I build SQL pipelines, clean datasets and dashboards. Each project here starts from a decision someone has to make and ends with what I would do.</p>
 <div class="btns"><a class="btn p" href="#projects">See the projects</a><a class="btn s" href="#experience">My experience</a><a class="btn s" href="{REPO}">Browse the code</a></div></div></div>
 <section class="block"><div class="wrap"><h2>Where the first answer was wrong</h2><p class="sub">Four numbers that looked ready to present, and what was left of them after checking.</p>
 <div class="claim claimhead"><span>The first reading</span><span>After checking</span></div><div class="claims">{rows}</div></div></section>
@@ -165,12 +164,12 @@ home = f"""<div class="hero"><div class="wrap"><p class="kicker">Data analytics 
 <ul class="badges">{badges}</ul></div></section>
 <section class="block tint" id="method"><div class="wrap"><h2>How I work through a dataset</h2><p class="sub">The same 23-step checklist runs through all thirteen projects, in four phases.</p>
 <ol class="steps"><li><h3>Inspect</h3><p>What is one row? What is missing, repeated or impossible? Is the data real or generated?</p></li><li><h3>Clean</h3><p>Fix types, duplicates and labels, and write down how many rows each decision removes.</p></li><li><h3>Analyse</h3><p>Test each claim, report the size of the effect, and look for a duller explanation.</p></li><li><h3>Report</h3><p>Lead with the answer, say what to do about it, and state what the data cannot show.</p></li></ol></div></section>
-<section class="block" id="experience"><div class="wrap about"><div><h2>Experience</h2><div class="sub"><p>At TCS I built more than 40 custom SQL reports and 6 live dashboards across three platforms, for clients including AXA Mexico and AXA Gulf. At Newton School of Technology I do the same for a learning portal: agree what a metric means, build the dataset behind it, and explain what it shows.</p></div>
+<section class="block" id="experience"><div class="wrap about"><div><h2>Experience</h2><div class="sub"><p>At TCS I built more than 40 custom SQL reports and 6 live dashboards across three platforms, for clients including AXA Mexico and AXA Gulf. The work was the same each time: agree what a metric means, build the dataset behind it, and explain what it shows.</p></div>
 <div class="btns"><a class="btn p" href="{RESUME}">See my resume</a></div>
 <h3 class="minor">Tools I use</h3><dl class="skills">{skills}</dl>
-<h3 class="minor">Education</h3><dl class="skills"><dt>M.Tech, Computer Technology</dt><dd>Jadavpur University, 2021 to 2024</dd><dt>MCA</dt><dd>Techno Main Salt Lake, 2018 to 2021. Rank 3</dd><dt>BCA</dt><dd>Techno Main Salt Lake, 2015 to 2018. Rank 3</dd></dl>
-<h3 class="minor">Awards and tests</h3><dl class="skills"><dt>TCS CodeVita 2020</dt><dd>World rank 848</dd><dt>GATE 2021</dt><dd>Qualified in computer science</dd><dt>TCS Gems</dt><dd>Continuous Feedback Star, 2022</dd></dl></div>
-<ul class="jobs">{jobs}</ul></div></section>
+<h3 class="minor">Education</h3><dl class="skills"><dt>M.Tech, Computer Technology</dt><dd>Jadavpur University, 2021 to 2024</dd><dt>MCA</dt><dd>Techno Main Salt Lake, 2018 to 2021. Rank 3</dd><dt>BCA</dt><dd>Techno Main Salt Lake, 2015 to 2018. Rank 3</dd></dl></div>
+<div><ul class="jobs">{jobs}</ul>
+<h3 class="minor">Awards and tests</h3><dl class="skills"><dt>TCS CodeVita 2020</dt><dd>World rank 848</dd><dt>GATE 2021</dt><dd>Qualified in computer science</dd><dt>TCS Gems</dt><dd>Continuous Feedback Star, 2022</dd></dl></div></div></section>
 <script>
 (()=>{{const b=[...document.querySelectorAll('.filters button')],c=[...document.querySelectorAll('#projects .card')];
 b.forEach(x=>x.addEventListener('click',()=>{{b.forEach(y=>y.setAttribute('aria-pressed',y===x));const f=x.dataset.f;c.forEach(k=>k.hidden=f!=='all'&&!k.dataset.g.split(' ').includes(f))}}))}})()
