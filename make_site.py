@@ -9,6 +9,23 @@ SITE = "https://edusatyaki.github.io/data-analytics-portfolio"
 KAGGLE = json.loads((ROOT / "kaggle.json").read_text())
 KP = json.loads((ROOT / "kaggle_profile.json").read_text())  # other Kaggle work and badges, copied from the public profile
 KURL = "https://www.kaggle.com"
+RESUME = "https://edusatyaki.github.io/Resume/"
+# Work history and skills follow the resume of 9 December 2026. Change them there first.
+JOBS = [
+ ("Product Analyst", "Newton School of Technology", "2025 to now", ["Designed the reporting dataset and 12 reports on portal usage, completion and assessment results. The team used them to decide which content gaps to fix first, and completion rose by 35%.", "Turn requests from academic and engineering teams into priorities, after checking usage and drop-off data."]),
+ ("System Engineer (Data)", "TCS BaNCS, for AXA Mexico and AXA Gulf", "March 2025 to July 2025", ["Built and maintained 15 custom reports for two insurance clients, writing and tuning SQL and PL/SQL on Oracle.", "Developed tested, documented dbt models on Snowflake and BigQuery in bronze, silver and gold layers, with Apache Superset dashboards on top.", "Traced failed report jobs and data errors in production to their cause and fixed them."]),
+ ("Product Engineer", "TCS iON Ed-Games Hub", "October 2023 to February 2025", ["Built the SQL pipeline behind 6 live dashboards, covering more than 5,800 games and 100 virtual labs.", "Defined the progress, completion and engagement metrics used on all of them."]),
+ ("Product Engineer", "TCS iON Digital Campus", "July 2021 to September 2023", ["Built 27 custom SQL reports on academic, attendance and feedback data.", "Led the Arabic version of the whole product."]),
+ ("XShare, side project", "Interview and opportunities platform", "2026 to now", ["Designed the data platform and an ETL pipeline of 6 scrapers that loads more than 100,000 records into MongoDB and PostgreSQL, with counts and errors logged on every run."]),
+]
+SKILLS = [
+ ("SQL and modelling", "Window functions, CTEs, PL/SQL, query tuning, dbt, star and snowflake schemas, medallion architecture"),
+ ("Dashboards", "Apache Superset, Power BI, Tableau, Looker Studio, Excel"),
+ ("Data platforms", "Snowflake, BigQuery, PostgreSQL, Oracle, MySQL, MongoDB"),
+ ("Pipelines and quality", "ETL and ELT, job scheduling, REST APIs, data validation, monitoring"),
+ ("Python and tools", "Pandas, NumPy, Matplotlib, Seaborn, Git, Jenkins, Postman"),
+ ("AI and LLMs", "RAG pipelines, LangChain, LangGraph, MCP, Claude Code"),
+]
 M = {n: json.loads((ROOT / f"build/{n}/metrics.json").read_text()) for n in [f"{i:02d}" for i in range(1, 14)]}
 
 # number: (card title, card line, tools, filter groups, card chart)
@@ -83,13 +100,13 @@ def page(title, desc, body, up="", path="", image="img/og.png"):
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap"><a class="name" href="{up}index.html">Satyaki Das</a>
-<nav aria-label="Main"><a href="{up}index.html#projects">Projects</a><a href="{up}index.html#kaggle">Kaggle</a><a href="{up}index.html#method">Method</a><a href="{up}index.html#about">About</a></nav></div></header>
+<nav aria-label="Main"><a href="{up}index.html#projects">Projects</a><a href="{up}index.html#kaggle">Kaggle</a><a href="{up}index.html#method">Method</a><a href="{up}index.html#experience">Experience</a></nav></div></header>
 <main id="main">
 {body}
 </main>
 <footer><div class="wrap"><h2>See the work, or say hello</h2>
-<div class="btns"><a class="btn p" href="https://www.linkedin.com/in/satyaki-das-25593714a">LinkedIn</a><a class="btn s" href="{REPO}">GitHub</a><a class="btn s" href="https://www.kaggle.com/satyakidas07">Kaggle</a></div>
-<p class="note">Satyaki Das, Kolkata. Every figure on this site is computed in the linked notebooks. Data sources and licences are listed on each project.</p></div></footer>
+<div class="btns"><a class="btn p" href="https://www.linkedin.com/in/satyaki-das-25593714a">LinkedIn</a><a class="btn s" href="{RESUME}">Resume</a><a class="btn s" href="{REPO}">GitHub</a><a class="btn s" href="https://www.kaggle.com/satyakidas07">Kaggle</a></div>
+<p class="note">Satyaki Das, Kolkata. Every project figure on this site is computed in the linked notebooks. Data sources and licences are listed on each project.</p></div></footer>
 </body>
 </html>
 """
@@ -130,10 +147,12 @@ for slug, name, line, tools, votes, f, alt in KP["notebooks"]:
 drows = "".join(f'<tr><th scope="row"><a href="{KURL}/datasets/satyakidas07/{slug}">{name}</a><span>{html.escape(line)}</span></th><td>{dl:,}</td><td>{v}</td></tr>' for slug, name, line, dl, v in KP["datasets"])
 downloads = sum(d[3] for d in KP["datasets"]); nd = len(KP["datasets"]); nb_ = len(KP["badges"])
 badges = "".join(f'<li><img src="img/badges/{f}.svg" width="72" height="72" alt="" loading=lazy><span>{name}</span></li>' for f, name in KP["badges"])
+jobs = "".join(f'<li><h3>{a}</h3><p class="when">{b}. {c}</p><ul>{"".join(f"<li>{html.escape(x)}</li>" for x in d)}</ul></li>' for a, b, c, d in JOBS)
+skills = "".join(f"<dt>{a}</dt><dd>{b}</dd>" for a, b in SKILLS)
 home = f"""<div class="hero"><div class="wrap"><p class="kicker">Data analytics portfolio</p>
 <h1>Thirteen business questions, <span>checked against the data</span></h1>
-<p class="lede">I'm Satyaki Das. I teach data analytics at Newton School of Technology and spent four years as a developer at TCS. Each project here starts from a decision someone has to make and ends with what I would do.</p>
-<div class="btns"><a class="btn p" href="#projects">See the projects</a><a class="btn s" href="{REPO}">Browse the code</a></div></div></div>
+<p class="lede">I'm Satyaki Das, a BI and analytics engineer with five years in data and reporting. I build SQL pipelines, clean datasets and dashboards, first at TCS and now at Newton School of Technology. Each project here starts from a decision someone has to make and ends with what I would do.</p>
+<div class="btns"><a class="btn p" href="#projects">See the projects</a><a class="btn s" href="#experience">My experience</a><a class="btn s" href="{REPO}">Browse the code</a></div></div></div>
 <section class="block"><div class="wrap"><h2>Where the first answer was wrong</h2><p class="sub">Four numbers that looked ready to present, and what was left of them after checking.</p>
 <div class="claim claimhead"><span>The first reading</span><span>After checking</span></div><div class="claims">{rows}</div></div></section>
 <section class="block tint" id="projects"><div class="wrap"><h2>Projects</h2><p class="sub">Each one has a short write-up here and a full notebook with the code, tests and limits.</p>
@@ -146,16 +165,17 @@ home = f"""<div class="hero"><div class="wrap"><p class="kicker">Data analytics 
 <ul class="badges">{badges}</ul></div></section>
 <section class="block tint" id="method"><div class="wrap"><h2>How I work through a dataset</h2><p class="sub">The same 23-step checklist runs through all thirteen projects, in four phases.</p>
 <ol class="steps"><li><h3>Inspect</h3><p>What is one row? What is missing, repeated or impossible? Is the data real or generated?</p></li><li><h3>Clean</h3><p>Fix types, duplicates and labels, and write down how many rows each decision removes.</p></li><li><h3>Analyse</h3><p>Test each claim, report the size of the effect, and look for a duller explanation.</p></li><li><h3>Report</h3><p>Lead with the answer, say what to do about it, and state what the data cannot show.</p></li></ol></div></section>
-<section class="block" id="about"><div class="wrap about"><div><h2>About me</h2><div class="sub"><p>I came to analytics from software. At TCS I built Java applications and custom SQL reports that supported business decisions. That shows in these projects: I check where a number comes from before I explain it.</p><p>Now I teach it. I have mentored more than 2,500 students in data, SQL and programming.</p><p><strong>Tools I use:</strong> SQL (PostgreSQL, MySQL, DuckDB), Python (Pandas, NumPy, Seaborn, scikit-learn), Power BI, Tableau and Looker Studio.</p></div></div>
-<ul class="jobs"><li><h3>Assistant Professor, Data Analytics</h3><p class="when">Newton School of Technology, Rishihood University. August 2025 to now</p><p>Teach data analytics, and run the interview preparation portal as its product manager.</p></li>
-<li><h3>Java Full Stack Developer</h3><p class="when">Tata Consultancy Services. July 2021 to July 2025</p><p>Built web applications and custom reports in SQL.</p></li>
-<li><h3>Co-founder</h3><p class="when">Codewindow. 2020 to 2022</p><p>Placement preparation site with more than 150,000 visitors and a community of 25,000.</p></li>
-<li><h3>M.Tech, Jadavpur University</h3><p>MCA and BCA, both with rank 3. Qualified GATE 2021.</p></li></ul></div></section>
+<section class="block" id="experience"><div class="wrap about"><div><h2>Experience</h2><div class="sub"><p>At TCS I built more than 40 custom SQL reports and 6 live dashboards across three platforms, for clients including AXA Mexico and AXA Gulf. At Newton School of Technology I do the same for a learning portal: agree what a metric means, build the dataset behind it, and explain what it shows.</p></div>
+<div class="btns"><a class="btn p" href="{RESUME}">See my resume</a></div>
+<h3 class="minor">Tools I use</h3><dl class="skills">{skills}</dl>
+<h3 class="minor">Education</h3><dl class="skills"><dt>M.Tech, Computer Technology</dt><dd>Jadavpur University, 2021 to 2024</dd><dt>MCA</dt><dd>Techno Main Salt Lake, 2018 to 2021. Rank 3</dd><dt>BCA</dt><dd>Techno Main Salt Lake, 2015 to 2018. Rank 3</dd></dl>
+<h3 class="minor">Awards and tests</h3><dl class="skills"><dt>TCS CodeVita 2020</dt><dd>World rank 848</dd><dt>GATE 2021</dt><dd>Qualified in computer science</dd><dt>TCS Gems</dt><dd>Continuous Feedback Star, 2022</dd></dl></div>
+<ul class="jobs">{jobs}</ul></div></section>
 <script>
 (()=>{{const b=[...document.querySelectorAll('.filters button')],c=[...document.querySelectorAll('#projects .card')];
 b.forEach(x=>x.addEventListener('click',()=>{{b.forEach(y=>y.setAttribute('aria-pressed',y===x));const f=x.dataset.f;c.forEach(k=>k.hidden=f!=='all'&&!k.dataset.g.split(' ').includes(f))}}))}})()
 </script>"""
-(ROOT / "docs/index.html").write_text(page("Satyaki Das | Data Analytics Portfolio", "Thirteen data analytics projects by Satyaki Das in SQL, Python and statistics, each ending in a decision.", home))
+(ROOT / "docs/index.html").write_text(page("Satyaki Das | BI and Analytics Engineer", "Portfolio of Satyaki Das, BI and analytics engineer: thirteen projects in SQL, Python and statistics, each ending in a decision.", home))
 (ROOT / "docs/.nojekyll").touch()
 urls = [""] + [f"projects/{Path(nbs[n]).stem}.html" for n in keys]
 (ROOT / "docs/sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(f"<url><loc>{SITE}/{u}</loc></url>" for u in urls) + "</urlset>\n")
